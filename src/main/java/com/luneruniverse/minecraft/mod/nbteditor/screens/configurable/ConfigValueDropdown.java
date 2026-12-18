@@ -7,14 +7,13 @@ import java.util.function.Predicate;
 
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVButtonWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMatrix4f;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 
 public class ConfigValueDropdown<T> extends MVButtonWidget implements ConfigValue<T, ConfigValueDropdown<T>> {
 	
@@ -58,7 +57,7 @@ public class ConfigValueDropdown<T> extends MVButtonWidget implements ConfigValu
 	
 	@SuppressWarnings("unchecked")
 	private ConfigValueDropdown(T value, T defaultValue, List<T> allValues, List<T> importantValues) {
-		super(0, 0, getMaxWidth(allValues) + MainUtil.client.textRenderer.fontHeight * 2, 20, TextInst.of(value.toString()),
+		super(0, 0, getMaxWidth(allValues) + MainUtil.client.font.lineHeight * 2, 20, TextInst.of(value.toString()),
 				btn -> ((ConfigValueDropdown<T>) btn).open = !((ConfigValueDropdown<T>) btn).open);
 		
 		this.value = value;
@@ -69,7 +68,7 @@ public class ConfigValueDropdown<T> extends MVButtonWidget implements ConfigValu
 		this.onChanged = new ArrayList<>();
 	}
 	private static int getMaxWidth(List<?> allValues) {
-		return allValues.stream().map(Object::toString).mapToInt(MainUtil.client.textRenderer::getWidth).max().orElse(0);
+		return allValues.stream().map(Object::toString).mapToInt(MainUtil.client.font::width).max().orElse(0);
 	}
 	private ConfigValueDropdown(T value, T defaultValue, List<T> allValues, List<T> importantValues, boolean open, List<ConfigValueListener<ConfigValueDropdown<T>>> onChanged) {
 		this(value, defaultValue, allValues, importantValues);
@@ -78,10 +77,10 @@ public class ConfigValueDropdown<T> extends MVButtonWidget implements ConfigValu
 	}
 	
 	@Override
-	public void renderButton(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-		float[] translation = MVMatrix4f.getTranslation(matrices);
-		matrices.push();
-		matrices.translate(0.0, 0.0, (MainUtil.client.getWindow().getScaledHeight() - translation[1]) / 20);
+	public void renderButton(PoseStack matrices, int mouseX, int mouseY, float delta) {
+		float translationY = matrices.last().pose().m31();
+		matrices.pushPose();
+		matrices.translate(0.0, 0.0, (MainUtil.client.getWindow().getGuiScaledHeight() - translationY) / 20);
 		
 		super.renderButton(matrices, mouseX, mouseY, delta);
 		if (open) {
@@ -97,20 +96,20 @@ public class ConfigValueDropdown<T> extends MVButtonWidget implements ConfigValu
 					color = 0xFF257789;
 				else if (importantValues.contains(option))
 					color = 0xFFFFAA00;
-				MVDrawableHelper.drawCenteredTextWithShadow(matrices, MainUtil.client.textRenderer, TextInst.of(option.toString()),
-						this.x + this.width / 2, y + (this.height - MainUtil.client.textRenderer.fontHeight) / 2, color);
+				MVDrawableHelper.drawCenteredTextWithShadow(matrices, MainUtil.client.font, TextInst.of(option.toString()),
+						this.x + this.width / 2, y + (this.height - MainUtil.client.font.lineHeight) / 2, color);
 				if (color != -1 && option instanceof ConfigTooltipSupplier) // Hovering
 					((ConfigTooltipSupplier) option).getTooltip().render(matrices, mouseX, mouseY);
 			}
 		}
-		if (isSelected() && value instanceof ConfigTooltipSupplier)
+		if ((isHovered() || isFocused()) && value instanceof ConfigTooltipSupplier)
 			((ConfigTooltipSupplier) value).getTooltip().render(matrices, mouseX, mouseY);
 		
-		matrices.pop();
+		matrices.popPose();
 	}
 	
 	@Override
-	public boolean mouseClicked(Click click, boolean handled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 		double mouseX = click.x();
 		double mouseY = click.y();
 		boolean output = super.mouseClicked(click, handled);
@@ -121,7 +120,7 @@ public class ConfigValueDropdown<T> extends MVButtonWidget implements ConfigValu
 					continue;
 				int y = this.y + (++i * this.height);
 				if (mouseY >= y && mouseY < y + this.height) {
-					this.playDownSound(MinecraftClient.getInstance().getSoundManager());
+					this.playDownSound(Minecraft.getInstance().getSoundManager());
 					setValue(option);
 					open = false;
 					return true;
@@ -152,7 +151,7 @@ public class ConfigValueDropdown<T> extends MVButtonWidget implements ConfigValu
 		onChanged.forEach(listener -> listener.onValueChanged(this));
 	}
 	@Override
-	public T getValue() {
+	public T getConfigValue() {
 		return value;
 	}
 	@Override
@@ -190,7 +189,7 @@ public class ConfigValueDropdown<T> extends MVButtonWidget implements ConfigValu
 	
 	
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		return false; // Stop space from triggering the button
 	}
 	

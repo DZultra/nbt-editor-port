@@ -4,10 +4,9 @@ import java.util.Arrays;
 
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.item.ItemStack;
 
 public class DynamicSizeContainerIO implements NonItemNBTContainerIO {
 	
@@ -20,32 +19,32 @@ public class DynamicSizeContainerIO implements NonItemNBTContainerIO {
 	}
 	
 	@Override
-	public int getMaxNBTSize(NbtCompound nbt, SourceContainerType source) {
+	public int getMaxNBTSize(CompoundTag nbt, SourceContainerType source) {
 		return maxSize;
 	}
 	
 	@Override
-	public boolean isNBTReadable(NbtCompound nbt, SourceContainerType source) {
+	public boolean isNBTReadable(CompoundTag nbt, SourceContainerType source) {
 		return nbt.getListOrEmpty(key).size() <= maxSize;
 	}
 
 	@Override
-	public ItemStack[] readNBT(NbtCompound container, SourceContainerType source) {
+	public ItemStack[] readNBT(CompoundTag container, SourceContainerType source) {
 		return container.getListOrEmpty(key).stream().limit(maxSize)
-				.map(item -> NBTManagers.ITEM.deserialize((NbtCompound) item, true)).toArray(ItemStack[]::new);
+				.map(item -> NBTManagers.ITEM.deserialize((CompoundTag) item, true)).toArray(ItemStack[]::new);
 	}
 	
 	@Override
-	public int writeNBT(NbtCompound container, ItemStack[] contents, SourceContainerType source) {
-		NbtList nbt = Arrays.stream(contents).limit(maxSize)
+	public int writeNBT(CompoundTag container, ItemStack[] contents, SourceContainerType source) {
+		ListTag nbt = Arrays.stream(contents).limit(maxSize)
 				.filter(item -> item != null && !item.isEmpty()).map(item -> item.manager$serialize(true))
-				.collect(NbtList::new, NbtList::add, NbtList::addAll);
+				.collect(ListTag::new, ListTag::add, ListTag::addAll);
 		container.put(key, nbt);
 		return Math.min(contents.length, maxSize);
 	}
 	
 	@Override
-	public int getWrittenNBTSlotIndex(NbtCompound container, ItemStack[] contents, int slot, SourceContainerType source) {
+	public int getWrittenNBTSlotIndex(CompoundTag container, ItemStack[] contents, int slot, SourceContainerType source) {
 		int output = slot;
 		for (int i = 0; i < slot; i++) {
 			if (contents[i] == null || contents[i].isEmpty())

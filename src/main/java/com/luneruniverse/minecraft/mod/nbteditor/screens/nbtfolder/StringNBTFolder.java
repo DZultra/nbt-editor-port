@@ -7,33 +7,33 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import com.luneruniverse.minecraft.mod.nbteditor.misc.MixinLink;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.NBTEditorScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.NBTValue;
+import com.luneruniverse.minecraft.mod.nbteditor.util.SnbtUtil;
 import com.luneruniverse.minecraft.mod.nbteditor.util.StringJsonWriterQuoted;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtString;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 
-public class StringNBTFolder implements NBTFolder<NbtString> {
+public class StringNBTFolder implements NBTFolder<StringTag> {
 	
-	private final Supplier<NbtString> get;
-	private final Consumer<NbtString> set;
+	private final Supplier<StringTag> get;
+	private final Consumer<StringTag> set;
 	
-	public StringNBTFolder(Supplier<NbtString> get, Consumer<NbtString> set) {
+	public StringNBTFolder(Supplier<StringTag> get, Consumer<StringTag> set) {
 		this.get = get;
 		this.set = set;
 	}
 	
 	@Override
-	public NbtString getNBT() {
+	public StringTag getNBT() {
 		return get.get();
 	}
 	
 	@Override
-	public void setNBT(NbtString value) {
+	public void setNBT(StringTag value) {
 		set.accept(value);
 	}
 	
@@ -48,12 +48,12 @@ public class StringNBTFolder implements NBTFolder<NbtString> {
 	}
 	
 	@Override
-	public NbtElement getValue(String key) {
+	public Tag getValue(String key) {
 		return exec(folder -> folder.getValue(key), null, false);
 	}
 	
 	@Override
-	public void setValue(String key, NbtElement value) {
+	public void setValue(String key, Tag value) {
 		execVoid(folder -> folder.setValue(key, value), true);
 	}
 	
@@ -83,10 +83,9 @@ public class StringNBTFolder implements NBTFolder<NbtString> {
 	}
 	
 	private <R> R exec(Function<NBTFolder<?>, R> executor, R defaultReturnValue, boolean save) {
-		NbtElement parsedNbt;
+		Tag parsedNbt;
 		try {
-			// 1.21.11: asString() returns Optional<String>
-			parsedNbt = MixinLink.parseSpecialElement(new StringReader(getNBT().asString().orElse("")));
+			parsedNbt = SnbtUtil.parse(new StringReader(getNBT().value()));
 		} catch (CommandSyntaxException e) {
 			return defaultReturnValue;
 		}
@@ -100,8 +99,7 @@ public class StringNBTFolder implements NBTFolder<NbtString> {
 		
 		R output = executor.apply(folder);
 		if (save)
-			// Use apply() method to convert element to string
-			setNBT(NbtString.of(new StringJsonWriterQuoted().apply(folder.getNBT())));
+			setNBT(StringTag.valueOf(new StringJsonWriterQuoted().apply(folder.getNBT())));
 		return output;
 	}
 	private boolean execVoid(Consumer<NBTFolder<?>> executor, boolean save) {

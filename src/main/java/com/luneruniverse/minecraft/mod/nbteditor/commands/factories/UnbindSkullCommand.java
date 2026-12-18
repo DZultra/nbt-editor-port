@@ -18,10 +18,10 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
-import net.minecraft.block.Blocks;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 
 public class UnbindSkullCommand extends ClientCommand {
 	
@@ -49,20 +49,17 @@ public class UnbindSkullCommand extends ClientCommand {
 				Optional<GameProfile> profile = (ref instanceof ItemReference itemRef ?
 						ItemTagReferences.PROFILE.get(itemRef.getItem()) :
 						BlockTagReferences.PROFILE.get((LocalBlock) ref.getLocalNBT()));
-				// GameProfile API changed to record-style in 1.21.11: getProperties() -> properties(), getName() -> name()
 				if (profile.isEmpty() || profile.get().properties().isEmpty()) {
-					MainUtil.client.player.sendMessage(TextInst.translatable("nbteditor.unbind_skull.no_textures"), false);
+					MainUtil.client.player.sendSystemMessage(TextInst.translatable("nbteditor.unbind_skull.no_textures"));
 					return;
 				}
-				GameProfile newProfile = new GameProfile(new UUID(0L, 0L), "Unbound_Player");
-				newProfile.properties().putAll(profile.get().properties());
+				GameProfile newProfile = new GameProfile(new UUID(0L, 0L), "Unbound_Player", profile.get().properties());
 				if (ref instanceof ItemReference itemRef) {
 					ItemStack item = itemRef.getItem();
 					ItemTagReferences.PROFILE.set(item, Optional.of(newProfile));
 					if (!item.manager$hasCustomName()) {
-						// GameProfile.getName() -> name() in 1.21.11
 						item.manager$setCustomName(TextInst.translatable("block.minecraft.player_head.named", profile.get().name())
-								.styled(style -> style.withItalic(false).withColor(Formatting.YELLOW)));
+								.styled(style -> style.withItalic(false).withColor(ChatFormatting.YELLOW)));
 					}
 					itemRef.saveItem(item, TextInst.translatable("nbteditor.unbind_skull.unbound"));
 				} else {

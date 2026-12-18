@@ -13,25 +13,13 @@ import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtIntArray;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.world.item.ItemStack;
 
 public class RandomUUIDCommand extends ClientCommand {
-
-	// Helper to convert UUID to int array (like Uuids.toIntArray in older versions)
-	private static int[] uuidToIntArray(UUID uuid) {
-		long most = uuid.getMostSignificantBits();
-		long least = uuid.getLeastSignificantBits();
-		return new int[] {
-			(int) (most >> 32),
-			(int) most,
-			(int) (least >> 32),
-			(int) least
-		};
-	}
 
 	@Override
 	public String getName() {
@@ -48,21 +36,20 @@ public class RandomUUIDCommand extends ClientCommand {
 		Command<FabricClientCommandSource> add = context -> {
 			ItemReference ref = ItemReference.getHeldItem();
 			ItemStack item = ref.getItem();
-			NbtCompound nbt = ItemTagReferences.CUSTOM_DATA.get(item);
+			CompoundTag nbt = ItemTagReferences.CUSTOM_DATA.get(item);
 			UUID uuid = UUID.randomUUID();
-			nbt.put("UUID", new NbtIntArray(uuidToIntArray(uuid)));
+			nbt.put("UUID", new IntArrayTag(UUIDUtil.uuidToIntArray(uuid)));
 			ItemTagReferences.CUSTOM_DATA.set(item, nbt);
 			ref.saveItem(item, TextInst.translatable("nbteditor.random_uuid.added",
-					TextInst.literal(uuid.toString()).formatted(Formatting.GOLD)));
+					TextInst.literal(uuid.toString()).formatted(ChatFormatting.GOLD)));
 			return Command.SINGLE_SUCCESS;
 		};
 		Command<FabricClientCommandSource> remove = context -> {
 			ItemReference ref = ItemReference.getHeldItem();
 			ItemStack item = ref.getItem();
-			NbtCompound nbt = ItemTagReferences.CUSTOM_DATA.get(item);
-			// UUID stored as int array in 1.21.11
-			if (!nbt.contains("UUID") || nbt.get("UUID").getType() != NbtElement.INT_ARRAY_TYPE) {
-				MainUtil.client.player.sendMessage(TextInst.translatable("nbteditor.random_uuid.already_removed"), false);
+			CompoundTag nbt = ItemTagReferences.CUSTOM_DATA.get(item);
+			if (!nbt.contains("UUID") || !(nbt.get("UUID") instanceof IntArrayTag)) {
+				MainUtil.client.player.sendSystemMessage(TextInst.translatable("nbteditor.random_uuid.already_removed"));
 				return Command.SINGLE_SUCCESS;
 			}
 			nbt.remove("UUID");

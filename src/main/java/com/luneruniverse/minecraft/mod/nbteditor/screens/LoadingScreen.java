@@ -14,8 +14,7 @@ import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
-
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.PoseStack;
 
 public class LoadingScreen extends MVScreen {
 	
@@ -39,7 +38,7 @@ public class LoadingScreen extends MVScreen {
 		}
 		
 		onLoading.run();
-		MainUtil.client.setScreen(new LoadingScreen(future, value -> onFinish.accept(true, value), e -> onException.accept(true, e)));
+		MainUtil.client.gui.setScreen(new LoadingScreen(future, value -> onFinish.accept(true, value), e -> onException.accept(true, e)));
 	}
 	public static <T> void show(CompletableFuture<T> future, Runnable onLoading, BiConsumer<Boolean, T> onFinish) {
 		show(future, onLoading, onFinish, (loaded, e) -> NBTEditor.LOGGER.error("Error processing something", e));
@@ -65,7 +64,7 @@ public class LoadingScreen extends MVScreen {
 	
 	@Override
 	protected void init() {
-		addDrawableChild(MVMisc.newButton(width / 2 - 75, height / 2, 150, 20, TextInst.translatable("nbteditor.hide"), btn -> close()));
+		addRenderableWidget(MVMisc.newButton(width / 2 - 75, height / 2, 150, 20, TextInst.translatable("nbteditor.hide"), btn -> onClose()));
 	}
 	
 	@Override
@@ -86,13 +85,13 @@ public class LoadingScreen extends MVScreen {
 	}
 	
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		super.renderBackground(matrices);
 		super.render(matrices, mouseX, mouseY, delta);
 		MainUtil.renderLogo(matrices);
 		
-		MVDrawableHelper.drawCenteredTextWithShadow(matrices, textRenderer, TextInst.translatable("nbteditor.loading"),
-				width / 2, height / 2 - textRenderer.fontHeight / 2 - 10, -1);
+		MVDrawableHelper.drawCenteredTextWithShadow(matrices, font, TextInst.translatable("nbteditor.loading"),
+				width / 2, height / 2 - font.lineHeight / 2 - 10, -1);
 	}
 	
 }

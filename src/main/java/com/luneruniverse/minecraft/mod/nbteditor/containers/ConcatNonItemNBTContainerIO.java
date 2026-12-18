@@ -3,8 +3,8 @@ package com.luneruniverse.minecraft.mod.nbteditor.containers;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.ItemStack;
 
 public class ConcatNonItemNBTContainerIO implements NonItemNBTContainerIO {
 	
@@ -15,7 +15,7 @@ public class ConcatNonItemNBTContainerIO implements NonItemNBTContainerIO {
 	}
 	
 	@Override
-	public int getMaxNBTSize(NbtCompound nbt, SourceContainerType source) {
+	public int getMaxNBTSize(CompoundTag nbt, SourceContainerType source) {
 		int total = 0;
 		for (NonItemNBTContainerIO nbtIO : nbtIOs) {
 			int size = nbtIO.getMaxNBTSize(nbt, source);
@@ -27,7 +27,7 @@ public class ConcatNonItemNBTContainerIO implements NonItemNBTContainerIO {
 	}
 	
 	@Override
-	public boolean isNBTReadable(NbtCompound nbt, SourceContainerType source) {
+	public boolean isNBTReadable(CompoundTag nbt, SourceContainerType source) {
 		for (NonItemNBTContainerIO nbtIO : nbtIOs) {
 			if (!nbtIO.isNBTReadable(nbt, source))
 				return false;
@@ -36,7 +36,7 @@ public class ConcatNonItemNBTContainerIO implements NonItemNBTContainerIO {
 	}
 	
 	@Override
-	public ItemStack[] readNBT(NbtCompound container, SourceContainerType source) {
+	public ItemStack[] readNBT(CompoundTag container, SourceContainerType source) {
 		List<ItemStack> output = new ArrayList<>();
 		for (NonItemNBTContainerIO nbtIO : nbtIOs) {
 			for (ItemStack item : nbtIO.readNBT(container, source))
@@ -46,7 +46,7 @@ public class ConcatNonItemNBTContainerIO implements NonItemNBTContainerIO {
 	}
 	
 	@Override
-	public int writeNBT(NbtCompound container, ItemStack[] contents, SourceContainerType source) {
+	public int writeNBT(CompoundTag container, ItemStack[] contents, SourceContainerType source) {
 		int total = 0;
 		for (NonItemNBTContainerIO nbtIO : nbtIOs) {
 			int numWritten = nbtIO.writeNBT(container, contents, source);
@@ -63,8 +63,8 @@ public class ConcatNonItemNBTContainerIO implements NonItemNBTContainerIO {
 	}
 	
 	@Override
-	public int getWrittenNBTSlotIndex(NbtCompound container, ItemStack[] contents, int slot, SourceContainerType source) {
-		NbtCompound tempContainer = container.copy();
+	public int getWrittenNBTSlotIndex(CompoundTag container, ItemStack[] contents, int slot, SourceContainerType source) {
+		CompoundTag tempContainer = container.copy();
 		
 		int total = 0;
 		for (NonItemNBTContainerIO nbtIO : nbtIOs) {

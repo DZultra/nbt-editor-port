@@ -5,18 +5,18 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVQuaternionf;
+import org.joml.Quaternionf;
 
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
 public interface LocalNBT {
-	public static Optional<LocalNBT> deserialize(NbtCompound nbt, int defaultDataVersion) {
-		String type = nbt.getString("type", "item");
+	public static Optional<LocalNBT> deserialize(CompoundTag nbt, int defaultDataVersion) {
+		String type = nbt.getStringOr("type", "item");
 		return Optional.ofNullable(switch (type) {
 			case "item" -> LocalItemStack.deserialize(nbt, defaultDataVersion);
 			case "block" -> LocalBlock.deserialize(nbt, defaultDataVersion);
@@ -30,25 +30,12 @@ public interface LocalNBT {
 		return (T) localNBT.copy();
 	}
 	
-	public static MVQuaternionf makeRotatingIcon(MatrixStack matrices, int x, int y, float scale, boolean inverse) {
-		matrices.translate(x + 8, y + 8, 8.0);
-		matrices.scale(scale, scale, scale);
-		matrices.scale(12, 12, 12);
-		
-		MVQuaternionf quatX = MVQuaternionf.ofXRotation((float) (-Math.PI / 6));
-		MVQuaternionf quatY = MVQuaternionf.ofYRotation((float) (System.currentTimeMillis() % 2000 / 2000.0f * Math.PI * 2));
-		MVQuaternionf quatZ = MVQuaternionf.ofZRotation((float) Math.PI);
-		
-		if (inverse) {
-			quatX.conjugate().applyToMatrixStack(matrices);
-			quatY.copy().conjugate().applyToMatrixStack(matrices);
-		} else {
-			quatX.applyToMatrixStack(matrices);
-			quatY.applyToMatrixStack(matrices);
-		}
-		quatZ.applyToMatrixStack(matrices);
-		
-		return quatY;
+	/**
+	 * Entities and blocks are rendered upside down in GUIs, so this flips them
+	 */
+	public static Quaternionf getIconRotation() {
+		float spin = (float) (System.currentTimeMillis() % 2000 / 2000.0 * Math.PI * 2);
+		return new Quaternionf().rotateZ((float) Math.PI).rotateX((float) (-Math.PI / 6)).rotateY(spin);
 	}
 	
 	public default boolean isEmpty() {
@@ -56,46 +43,41 @@ public interface LocalNBT {
 	}
 	public boolean isEmpty(Identifier id);
 	
-	public Text getName();
-	public void setName(Text name);
+	public Component getName();
+	public void setName(Component name);
 	public String getDefaultName();
 	
 	public Identifier getId();
 	public void setId(Identifier id);
 	public Set<Identifier> getIdOptions();
 	
-	public NbtCompound getNBT();
-	public void setNBT(NbtCompound nbt);
-	public default NbtCompound getOrCreateNBT() {
-		NbtCompound nbt = getNBT();
+	public CompoundTag getNBT();
+	public void setNBT(CompoundTag nbt);
+	public default CompoundTag getOrCreateNBT() {
+		CompoundTag nbt = getNBT();
 		if (nbt == null) {
-			nbt = new NbtCompound();
+			nbt = new CompoundTag();
 			setNBT(nbt);
 		}
 		return nbt;
 	}
-	public default void modifyNBT(UnaryOperator<NbtCompound> modifier) {
-		NbtCompound nbt = getNBT();
+	public default void modifyNBT(UnaryOperator<CompoundTag> modifier) {
+		CompoundTag nbt = getNBT();
 		if (nbt == null)
-			nbt = new NbtCompound();
+			nbt = new CompoundTag();
 		setNBT(modifier.apply(nbt));
 	}
-	public default void modifyNBT(Consumer<NbtCompound> modifier) {
+	public default void modifyNBT(Consumer<CompoundTag> modifier) {
 		modifyNBT(nbt -> {
 			modifier.accept(nbt);
 			return nbt;
 		});
 	}
 	
-	public void renderIcon(MatrixStack matrices, int x, int y, float tickDelta);
-	public default void renderIconScaled(MatrixStack matrices, int x, int y, float tickDelta, float scale) {
-		// Default implementation just calls renderIcon - subclasses can override for proper scaling
-		renderIcon(matrices, x, y, tickDelta);
-	}
-
+	public void renderIcon(PoseStack matrices, int x, int y, float tickDelta);
 	public Optional<ItemStack> toItem();
-	public NbtCompound serialize();
-	public Text toHoverableText();
+	public CompoundTag serialize();
+	public Component toHoverableText();
 	
 	public LocalNBT copy();
 	@Override

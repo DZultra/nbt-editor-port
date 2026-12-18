@@ -2,10 +2,10 @@ package com.luneruniverse.minecraft.mod.nbteditor.containers;
 
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.item.ItemStack;
 
 public class ConstSizeContainerIO implements NBTContainerIO {
 	
@@ -17,42 +17,42 @@ public class ConstSizeContainerIO implements NBTContainerIO {
 	
 	@Override
 	public String getDefaultEntityId() {
-		return NBTManagers.COMPONENTS_EXIST ? null : "";
+		return null;
 	}
 	
 	@Override
-	public int getMaxNBTSize(NbtCompound nbt, SourceContainerType source) {
+	public int getMaxNBTSize(CompoundTag nbt, SourceContainerType source) {
 		return numItems;
 	}
 	
 	@Override
-	public ItemStack[] readNBT(NbtCompound container, SourceContainerType source) {
-		boolean itemComponent = NBTManagers.COMPONENTS_EXIST && source == SourceContainerType.ITEM;
+	public ItemStack[] readNBT(CompoundTag container, SourceContainerType source) {
+		boolean itemComponent = source == SourceContainerType.ITEM;
 
 		ItemStack[] items = new ItemStack[numItems];
-		NbtList itemsNbt = container.getListOrEmpty(itemComponent ? "minecraft:container" : "Items");
-		for (NbtElement itemNbtElement : itemsNbt) {
-			NbtCompound itemNbt = (NbtCompound) itemNbtElement;
-			int slot = itemNbt.getInt(itemComponent ? "slot" : "Slot", 0);
+		ListTag itemsNbt = container.getListOrEmpty(itemComponent ? "minecraft:container" : "Items");
+		for (Tag itemNbtElement : itemsNbt) {
+			CompoundTag itemNbt = (CompoundTag) itemNbtElement;
+			int slot = itemNbt.getIntOr(itemComponent ? "slot" : "Slot", 0);
 			if (slot < 0 || slot >= numItems)
 				continue;
-			items[slot] = NBTManagers.ITEM.deserialize(itemComponent ? itemNbt.getCompound("item").orElse(new NbtCompound()) : itemNbt, true);
+			items[slot] = NBTManagers.ITEM.deserialize(itemComponent ? itemNbt.getCompound("item").orElse(new CompoundTag()) : itemNbt, true);
 		}
 		return items;
 	}
 	
 	@Override
-	public int writeNBT(NbtCompound container, ItemStack[] contents, SourceContainerType source) {
-		boolean itemComponent = NBTManagers.COMPONENTS_EXIST && source == SourceContainerType.ITEM;
+	public int writeNBT(CompoundTag container, ItemStack[] contents, SourceContainerType source) {
+		boolean itemComponent = source == SourceContainerType.ITEM;
 		
-		NbtList itemsNbt = new NbtList();
+		ListTag itemsNbt = new ListTag();
 		for (int i = 0; i < contents.length; i++) {
 			ItemStack item = contents[i];
 			if (item == null || item.isEmpty())
 				continue;
-			NbtCompound itemNbt = item.manager$serialize(true);
+			CompoundTag itemNbt = item.manager$serialize(true);
 			if (itemComponent) {
-				NbtCompound wrapper = new NbtCompound();
+				CompoundTag wrapper = new CompoundTag();
 				wrapper.put("item", itemNbt);
 				itemNbt = wrapper;
 			}

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "nbteditor_gametest",
+  "version": "1.0.0",
+  "name": "NBT Editor Game Tests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "com.luneruniverse.minecraft.mod.nbteditor.gametest.NBTEditorClientGameTest"
+    ]
+  },
+  "depends": {
+    "nbteditor": "*"
+  }
+}

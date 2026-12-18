@@ -1,16 +1,15 @@
 package com.luneruniverse.minecraft.mod.nbteditor.multiversion;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Drawable;
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-public interface MVDrawable extends Drawable {
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Renderable;
+
+public interface MVDrawable extends Renderable {
 	@Override
-	public default void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		render(MVDrawableHelper.getMatrices(context), mouseX, mouseY, delta);
+	public default void extractRenderState(GuiGraphicsExtractor context) {
+		render(MVDrawableHelper.getMatrices(context), context.mouseX(), context.mouseY(), context.partialTicks());
 	}
-	public default void method_25394(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-		render(matrices, mouseX, mouseY, delta);
-	}
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta);
+	@Override
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta);
 }

@@ -1,16 +1,14 @@
 package com.luneruniverse.minecraft.mod.nbteditor;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.networking.MVClientNetworking;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.networking.MVPacket;
 import com.luneruniverse.minecraft.mod.nbteditor.packets.ContainerScreenS2CPacket;
 import com.luneruniverse.minecraft.mod.nbteditor.packets.ProtocolVersionS2CPacket;
 import com.luneruniverse.minecraft.mod.nbteditor.packets.ResponsePacket;
@@ -23,13 +21,15 @@ import com.luneruniverse.minecraft.mod.nbteditor.server.NBTEditorServer;
 import com.luneruniverse.minecraft.mod.nbteditor.server.ServerMVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.client.network.ClientPlayNetworkHandler;
-import net.minecraft.world.GameMode;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.world.level.GameType;
 
-public class NBTEditorServerConn implements MVClientNetworking.PlayNetworkStateEvents.Start, MVClientNetworking.PlayNetworkStateEvents.Stop {
+public class NBTEditorServerConn {
 	
 	public enum Status {
 		DISCONNECTED,
@@ -38,24 +38,24 @@ public class NBTEditorServerConn implements MVClientNetworking.PlayNetworkStateE
 		BOTH
 	}
 	
-	private Status status;
+	private volatile Status status;
 	private boolean containerScreen;
 	private int lastRequestId;
-	private final Map<Integer, CompletableFuture<MVPacket>> requests;
+	private final Map<Integer, CompletableFuture<CustomPacketPayload>> requests;
 	
 	public NBTEditorServerConn() {
 		status = Status.DISCONNECTED;
 		containerScreen = false;
 		lastRequestId = -1;
-		requests = new HashMap<>();
+		requests = new ConcurrentHashMap<>();
 		
-		MVClientNetworking.registerListener(ProtocolVersionS2CPacket.ID, this::onProtocolVersionPacket);
-		MVClientNetworking.registerListener(ContainerScreenS2CPacket.ID, this::onContainerScreenPacket);
-		MVClientNetworking.registerListener(ViewBlockS2CPacket.ID, this::receiveRequest);
-		MVClientNetworking.registerListener(ViewEntityS2CPacket.ID, this::receiveRequest);
+		ClientPlayNetworking.registerGlobalReceiver(ProtocolVersionS2CPacket.TYPE, (packet, context) -> onProtocolVersionPacket(packet));
+		ClientPlayNetworking.registerGlobalReceiver(ContainerScreenS2CPacket.TYPE, (packet, context) -> containerScreen = true);
+		ClientPlayNetworking.registerGlobalReceiver(ViewBlockS2CPacket.TYPE, (packet, context) -> receiveRequest(packet));
+		ClientPlayNetworking.registerGlobalReceiver(ViewEntityS2CPacket.TYPE, (packet, context) -> receiveRequest(packet));
 		
-		MVClientNetworking.PlayNetworkStateEvents.Start.EVENT.register(this);
-		MVClientNetworking.PlayNetworkStateEvents.Stop.EVENT.register(this);
+		ClientPlayConnectionEvents.INIT.register((handler, client) -> status = Status.CLIENT_ONLY);
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> status = Status.DISCONNECTED);
 	}
 	
 	public Status getStatus() {
@@ -64,16 +64,16 @@ public class NBTEditorServerConn implements MVClientNetworking.PlayNetworkStateE
 	public boolean isEditingExpanded() {
 		if (status != Status.BOTH)
 			return false;
-		GameMode gameMode = MainUtil.client.interactionManager.getCurrentGameMode();
-		return (gameMode.isCreative() || gameMode.isSurvivalLike()) && ServerMVMisc.hasPermissionLevel(MainUtil.client.player, 2);
+		GameType gameMode = MainUtil.client.gameMode.getPlayerMode();
+		return (gameMode.isCreative() || gameMode.isSurvival()) && ServerMVMisc.hasPermissionLevel(MainUtil.client.player, 2);
 	}
 	public boolean isEditingAllowed() {
-		return MainUtil.client.interactionManager.getCurrentGameMode().isCreative() || isEditingExpanded();
+		return MainUtil.client.gameMode.getPlayerMode().isCreative() || isEditingExpanded();
 	}
 	
 	public boolean isScreenEditable() {
-		Screen screen = MainUtil.client.currentScreen;
-		return screen instanceof CreativeInventoryScreen ||
+		Screen screen = MainUtil.client.gui.screen();
+		return screen instanceof CreativeModeInventoryScreen ||
 				screen instanceof ClientChestScreen ||
 				screen instanceof ContainerScreen ||
 				isEditingExpanded() && (screen instanceof InventoryScreen || containerScreen);
@@ -85,13 +85,17 @@ public class NBTEditorServerConn implements MVClientNetworking.PlayNetworkStateE
 		return containerScreen;
 	}
 	
-	public <T extends MVPacket> CompletableFuture<Optional<T>> sendRequest(Function<Integer, MVPacket> packet, Class<T> responseType) {
+	public void send(CustomPacketPayload packet) {
+		if (ClientPlayNetworking.canSend(packet.type()))
+			ClientPlayNetworking.send(packet);
+	}
+	public <T extends CustomPacketPayload> CompletableFuture<Optional<T>> sendRequest(Function<Integer, CustomPacketPayload> packet, Class<T> responseType) {
 		if (!isEditingExpanded())
 			return CompletableFuture.completedFuture(Optional.empty());
-		CompletableFuture<MVPacket> future = new CompletableFuture<>();
+		CompletableFuture<CustomPacketPayload> future = new CompletableFuture<>();
 		int requestId = ++lastRequestId;
 		requests.put(requestId, future);
-		MVClientNetworking.send(packet.apply(requestId));
+		send(packet.apply(requestId));
 		return future.thenApply(response -> {
 			if (responseType.isInstance(response))
 				return Optional.of(responseType.cast(response));
@@ -102,19 +106,9 @@ public class NBTEditorServerConn implements MVClientNetworking.PlayNetworkStateE
 		});
 	}
 	private void receiveRequest(ResponsePacket packet) {
-		CompletableFuture<MVPacket> receiver = requests.remove(packet.getRequestId());
+		CompletableFuture<CustomPacketPayload> receiver = requests.remove(packet.getRequestId());
 		if (receiver != null)
 			receiver.complete(packet);
-	}
-	
-	@Override
-	public void onPlayStart(ClientPlayNetworkHandler networkHandler) {
-		status = Status.CLIENT_ONLY;
-	}
-	
-	@Override
-	public void onPlayStop() {
-		status = Status.DISCONNECTED;
 	}
 	
 	private void onProtocolVersionPacket(ProtocolVersionS2CPacket packet) {
@@ -127,10 +121,6 @@ public class NBTEditorServerConn implements MVClientNetworking.PlayNetworkStateE
 						TextInst.translatable("nbteditor.incompatible_protocol.desc"));
 			}
 		}
-	}
-	
-	private void onContainerScreenPacket(ContainerScreenS2CPacket packet) {
-		containerScreen = true;
 	}
 	
 }

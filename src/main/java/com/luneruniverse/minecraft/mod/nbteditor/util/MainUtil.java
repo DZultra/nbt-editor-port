@@ -13,54 +13,46 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.zip.ZipException;
 
-import com.google.gson.JsonParseException;
 import com.luneruniverse.minecraft.mod.nbteditor.NBTEditorClient;
 import com.luneruniverse.minecraft.mod.nbteditor.async.UpdateCheckerThread;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.ActionResult;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.IdentifierInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVComponentType;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMatrix4f;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVRegistry;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVShaders.MVShaderAndLayer;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.datafixers.DSL.TypeReference;
 import com.mojang.serialization.Dynamic;
 
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.AbstractNbtNumber;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.network.packet.c2s.play.CreativeInventoryActionC2SPacket;
-import net.minecraft.text.Text;
-import net.minecraft.util.DyeColor;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Hand;
-import net.minecraft.util.Identifier;
+import net.minecraft.nbt.NumericTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 
 public class MainUtil {
 	
-	public static final MinecraftClient client = MinecraftClient.getInstance();
+	public static final Minecraft client = Minecraft.getInstance();
 	
 	// Same as ClientPlayerInteractionManager#clickCreativeSlot, but without a feature flag check
 	// Also includes survival bypass
@@ -70,27 +62,25 @@ public class MainUtil {
 	 */
 	public static void clickCreativeStack(ItemStack item, int slot) {
 		if (NBTEditorClient.SERVER_CONN.isEditingAllowed())
-			MVMisc.sendC2SPacket(new CreativeInventoryActionC2SPacket(slot, item.copy()));
+			MVMisc.sendC2SPacket(new ServerboundSetCreativeModeSlotPacket(slot, item.copy()));
 	}
 	public static void dropCreativeStack(ItemStack item) {
 		if (NBTEditorClient.SERVER_CONN.isEditingAllowed() && !item.isEmpty())
-			MVMisc.sendC2SPacket(new CreativeInventoryActionC2SPacket(-1, item.copy()));
+			MVMisc.sendC2SPacket(new ServerboundSetCreativeModeSlotPacket(-1, item.copy()));
 	}
 	
-	public static void saveItem(Hand hand, ItemStack item) {
-		client.player.setStackInHand(hand, item.copy());
-		// 1.21.11: selectedSlot is private, use getSelectedSlot()
-		clickCreativeStack(item, hand == Hand.OFF_HAND ? SlotUtil.createOffHandInContainer() :
+	public static void saveItem(InteractionHand hand, ItemStack item) {
+		client.player.setItemInHand(hand, item.copy());
+		clickCreativeStack(item, hand == InteractionHand.OFF_HAND ? SlotUtil.createOffHandInContainer() :
 			SlotUtil.createHotbarInContainer(client.player.getInventory().getSelectedSlot()));
 	}
 	public static void saveItem(EquipmentSlot equipment, ItemStack item) {
 		if (equipment == EquipmentSlot.MAINHAND)
-			saveItem(Hand.MAIN_HAND, item);
+			saveItem(InteractionHand.MAIN_HAND, item);
 		else if (equipment == EquipmentSlot.OFFHAND)
-			saveItem(Hand.OFF_HAND, item);
+			saveItem(InteractionHand.OFF_HAND, item);
 		else {
-			// 1.21.11: armor list removed, use setStack with slot index
-			client.player.getInventory().setStack(SlotUtil.createArmorInInv(equipment), item.copy());
+			client.player.getInventory().setItem(SlotUtil.createArmorInInv(equipment), item.copy());
 			clickCreativeStack(item, SlotUtil.createArmorInContainer(equipment));
 		}
 	}
@@ -100,29 +90,29 @@ public class MainUtil {
 	 * @param item
 	 */
 	public static void saveItem(int slot, ItemStack item) {
-		client.player.getInventory().setStack(slot, item.copy());
+		client.player.getInventory().setItem(slot, item.copy());
 		clickCreativeStack(item, SlotUtil.invToContainer(slot));
 	}
 	
 	public static void get(ItemStack item, boolean dropIfNoSpace) {
-		PlayerInventory inv = client.player.getInventory();
+		Inventory inv = client.player.getInventory();
 		item = item.copy();
 		
-		int slot = inv.getOccupiedSlotWithRoomForStack(item);
+		int slot = inv.getSlotWithRemainingSpace(item);
 		if (slot == -1)
-			slot = inv.getEmptySlot();
+			slot = inv.getFreeSlot();
 		if (slot == -1) {
 			if (dropIfNoSpace) {
-				if (item.getCount() > item.getMaxCount())
-					item.setCount(item.getMaxCount());
+				if (item.getCount() > item.getMaxStackSize())
+					item.setCount(item.getMaxStackSize());
 				dropCreativeStack(item);
 			}
 		} else {
-			item.setCount(item.getCount() + inv.getStack(slot).getCount());
+			item.setCount(item.getCount() + inv.getItem(slot).getCount());
 			int overflow = 0;
-			if (item.getCount() > item.getMaxCount()) {
-				overflow = item.getCount() - item.getMaxCount();
-				item.setCount(item.getMaxCount());
+			if (item.getCount() > item.getMaxStackSize()) {
+				overflow = item.getCount() - item.getMaxStackSize();
+				item.setCount(item.getMaxStackSize());
 			}
 			saveItem(slot, item);
 			if (overflow != 0) {
@@ -134,64 +124,30 @@ public class MainUtil {
 	}
 	public static void getWithMessage(ItemStack item) {
 		get(item, true);
-		client.player.sendMessage(TextInst.translatable("nbteditor.get.item").append(item.toHoverableText()), false);
+		client.player.sendSystemMessage(TextInst.translatable("nbteditor.get.item").append(item.getDisplayName()));
 	}
 	
 	
 	
 	private static final Identifier LOGO = IdentifierInst.of("nbteditor", "textures/logo.png");
 	private static final Identifier LOGO_UPDATE_AVAILABLE = IdentifierInst.of("nbteditor", "textures/logo_update_available.png");
-	public static void renderLogo(MatrixStack matrices) {
+	public static void renderLogo(PoseStack matrices) {
 		MVDrawableHelper.drawTexture(matrices,
 				UpdateCheckerThread.UPDATE_AVAILABLE ? LOGO_UPDATE_AVAILABLE : LOGO, 16, 16, 0, 0, 32, 32, 32, 32);
 	}
 	
 	
 	
-	// 1.21.11: Matrix3x2fStack for scaling instead of MatrixStack
-	public static void drawScaledWrappingString(MatrixStack matrices, TextRenderer renderer, String text, int x, int y, int maxWidth, int color, boolean centerHorizontal, boolean centerVertical, float scale) {
-		if (Version.<Boolean>newSwitch()
-				.range("1.21.11", null, true)
-				.range(null, "1.21.10", false)
-				.get()) {
-			net.minecraft.client.gui.DrawContext context = MVDrawableHelper.getDrawContext(matrices);
-			if (context != null) {
-				org.joml.Matrix3x2fStack contextMatrices = context.getMatrices();
-				// Get translation offset from MatrixStack (applied by parent like List2D)
-				org.joml.Matrix4f matrix = matrices.peek().getPositionMatrix();
-				int offsetX = (int) matrix.m30();
-				int offsetY = (int) matrix.m31();
-
-				contextMatrices.pushMatrix();
-				// Translate to position (including MatrixStack offset) and scale
-				contextMatrices.translate(x + offsetX, y + offsetY);
-				contextMatrices.scale(scale, scale);
-
-				// Create a fresh MatrixStack associated with the same context
-				// This ensures getTranslationOffset returns (0,0) since we've already
-				// applied the offset to Matrix3x2fStack above
-				MatrixStack freshMatrices = MVDrawableHelper.getMatrices(context);
-
-				// Draw at origin with inverse-scaled maxWidth
-				double invScale = 1.0 / scale;
-				drawWrappingString(freshMatrices, renderer, text, 0, 0, (int) (maxWidth * invScale), color, centerHorizontal, centerVertical);
-
-				contextMatrices.popMatrix();
-			} else {
-				// Fallback to normal size if no context
-				drawWrappingString(matrices, renderer, text, x, y, maxWidth, color, centerHorizontal, centerVertical);
-			}
-		} else {
-			matrices.push();
-			matrices.scale(scale, scale, 1.0f);
-			double invScale = 1.0 / scale;
-			drawWrappingString(matrices, renderer, text, (int) (x * invScale), (int) (y * invScale), (int) (maxWidth * invScale), color, centerHorizontal, centerVertical);
-			matrices.pop();
-		}
+	public static void drawScaledWrappingString(PoseStack matrices, Font renderer, String text, int x, int y, int maxWidth, int color, boolean centerHorizontal, boolean centerVertical, float scale) {
+		matrices.pushPose();
+		matrices.translate(x, y, 0);
+		matrices.scale(scale, scale, 1.0f);
+		drawWrappingString(matrices, renderer, text, 0, 0, (int) (maxWidth / scale), color, centerHorizontal, centerVertical);
+		matrices.popPose();
 	}
 
-	public static void drawWrappingString(MatrixStack matrices, TextRenderer renderer, String text, int x, int y, int maxWidth, int color, boolean centerHorizontal, boolean centerVertical) {
-		maxWidth = Math.max(maxWidth, renderer.getWidth("ww"));
+	public static void drawWrappingString(PoseStack matrices, Font renderer, String text, int x, int y, int maxWidth, int color, boolean centerHorizontal, boolean centerVertical) {
+		maxWidth = Math.max(maxWidth, renderer.width("ww"));
 		
 		// Split into breaking spots
 		List<String> parts = new ArrayList<>();
@@ -229,21 +185,21 @@ public class MainUtil {
 		int i = 0;
 		for (String part : parts) {
 			String partAddition = (!line.isEmpty() && spaces.contains(i) ? " " : "") + part;
-			if (renderer.getWidth(line + partAddition) > maxWidth) {
+			if (renderer.width(line + partAddition) > maxWidth) {
 				if (!line.isEmpty()) {
 					lines.add(line);
 					line = "";
 				}
 				
-				if (renderer.getWidth(part) > maxWidth) {
+				if (renderer.width(part) > maxWidth) {
 					while (true) {
 						int numChars = 1;
-						while (renderer.getWidth(part.substring(0, numChars)) < maxWidth)
+						while (renderer.width(part.substring(0, numChars)) < maxWidth)
 							numChars++;
 						numChars--;
 						lines.add(part.substring(0, numChars));
 						part = part.substring(numChars);
-						if (renderer.getWidth(part) < maxWidth) {
+						if (renderer.width(part) < maxWidth) {
 							line = part;
 							break;
 						}
@@ -261,7 +217,7 @@ public class MainUtil {
 		// Draw the lines
 		for (i = 0; i < lines.size(); i++) {
 			line = lines.get(i);
-			int offsetY = i * renderer.fontHeight + (centerVertical ? -renderer.fontHeight * lines.size() / 2 : 0);
+			int offsetY = i * renderer.lineHeight + (centerVertical ? -renderer.lineHeight * lines.size() / 2 : 0);
 			if (centerHorizontal)
 				MVDrawableHelper.drawCenteredTextWithShadow(matrices, renderer, TextInst.of(line), x, y + offsetY, color);
 			else
@@ -297,38 +253,21 @@ public class MainUtil {
 	}
 	
 	
-	public static Text getBaseItemNameSafely(ItemStack item) {
-		if (NBTManagers.COMPONENTS_EXIST) {
-			Text name = item.get(MVComponentType.ITEM_NAME);
-			if (name != null)
-				return name;
-		}
-		return MVMisc.getName(item.getItem());
+	public static Component getBaseItemNameSafely(ItemStack item) {
+		Component name = item.get(DataComponents.ITEM_NAME);
+		return name == null ? MVMisc.getName(item.getItem()) : name;
 	}
-	public static Text getCustomItemNameSafely(ItemStack item) {
-		if (NBTManagers.COMPONENTS_EXIST)
-			return item.getName();
-		NbtCompound nbt = item.manager$getNbt();
-		if (nbt != null) {
-			// 1.21.11: getCompound() returns Optional
-			nbt = nbt.getCompound("display").orElse(null);
-		}
-		return getNbtNameSafely(nbt, "Name", () -> item.getItem().getName(item));
+	public static Component getCustomItemNameSafely(ItemStack item) {
+		return item.getHoverName();
 	}
-	public static Text getNbtNameSafely(NbtCompound nbt, String key, Supplier<Text> defaultName) {
-		// 1.21.11: contains(String, byte) removed, getString() returns Optional
-		if (nbt != null && nbt.contains(key) && nbt.get(key).getType() == NbtElement.STRING_TYPE) {
-            try {
-                Text text = TextInst.fromJson(nbt.getString(key).orElse(null));
-                if (text != null)
-                    return text;
-            } catch (JsonParseException e) {}
-        }
-        return defaultName.get();
+	public static Component getNbtNameSafely(CompoundTag nbt, String key, Supplier<Component> defaultName) {
+		if (nbt == null || !nbt.contains(key))
+			return defaultName.get();
+		return TextInst.fromNbtElement(nbt.get(key));
 	}
 	
 	
-	public static DyeColor getDyeColor(Formatting color) {
+	public static DyeColor getDyeColor(ChatFormatting color) {
 		switch (color) {
 			case AQUA:
 				return DyeColor.LIGHT_BLUE;
@@ -369,28 +308,14 @@ public class MainUtil {
 	
 	
 	public static ItemStack copyAirable(ItemStack item) {
-		if (NBTManagers.COMPONENTS_EXIST) {
-			ItemStack output = item.copyComponentsToNewStack(item.getItem(), item.getCount());
-			output.setBobbingAnimationTime(item.getBobbingAnimationTime());
-			return output;
-		}
-		
-		ItemStack output = new ItemStack(item.getItem(), item.getCount());
-		output.setBobbingAnimationTime(item.getBobbingAnimationTime());
-		if (item.manager$hasNbt())
-			output.manager$setNbt(item.manager$getNbt());
+		ItemStack output = item.transmuteCopy(item.getItem(), item.getCount());
+		output.setPopTime(item.getPopTime());
 		return output;
 	}
 	
 	
 	public static ItemStack setType(Item type, ItemStack item, int count) {
-		if (NBTManagers.COMPONENTS_EXIST)
-			return item.copyComponentsToNewStack(type, count);
-		
-		NbtCompound fullData = item.manager$serialize(true);
-		fullData.putString("id", MVRegistry.ITEM.getId(type).toString());
-		fullData.putInt("Count", count);
-		return NBTManagers.ITEM.deserialize(fullData, true);
+		return item.transmuteCopy(type, count);
 	}
 	public static ItemStack setType(Item type, ItemStack item) {
 		return setType(type, item, item.getCount());
@@ -412,7 +337,7 @@ public class MainUtil {
 	}
 	
 	
-	public static NbtCompound readNBT(InputStream in) throws IOException {
+	public static CompoundTag readNBT(InputStream in) throws IOException {
 		byte[] data = in.readAllBytes();
 		try {
 			return MVMisc.readCompressedNbt(new ByteArrayInputStream(data));
@@ -447,20 +372,11 @@ public class MainUtil {
 	
 	
 	public static int[] getMousePos() {
-		double scale = client.getWindow().getScaleFactor();
-		int x = (int) (client.mouse.getX() / scale);
-		int y = (int) (client.mouse.getY() / scale);
+		int x = (int) client.mouseHandler.getScaledXPos(client.getWindow());
+		int y = (int) client.mouseHandler.getScaledYPos(client.getWindow());
 		return new int[] {x, y};
 	}
 	
-	
-	public static void mapMatrices(MatrixStack matrices,
-			int fromX, int fromY, int fromWidth, int fromHeight,
-			int toX, int toY, int toWidth, int toHeight) {
-		matrices.translate(toX, toY, 0.0);
-		matrices.scale((float) toWidth / fromWidth, (float) toHeight / fromHeight, 1);
-		matrices.translate(-fromX, -fromY, 0.0);
-	}
 	
 	
 	public static Predicate<String> intPredicate(Supplier<Integer> min, Supplier<Integer> max, boolean allowEmpty) {
@@ -501,53 +417,18 @@ public class MainUtil {
 	}
 	
 	
-	public static void fillShader(MatrixStack matrices, MVShaderAndLayer shader, Consumer<VertexConsumer> data, int x, int y, int width, int height) {
-		// Shader system was redesigned in 1.21.11 - render fallback solid color
-		if (shader == null || shader.layer() == null) {
-			MVDrawableHelper.fill(matrices, x, y, x + width, y + height, 0xFF888888);
-			return;
-		}
-
-		int x1 = x;
-		int y1 = y;
-		int x2 = x + width;
-		int y2 = y + height;
-
-		MVMatrix4f matrix = MVMatrix4f.getPositionMatrix(matrices.peek());
-		VertexConsumer vertexConsumer = MVMisc.beginDrawingShader(matrices, shader);
-		
-		matrix.applyToVertex(vertexConsumer, x1, y1, 0).texture(0, 0);
-		data.accept(vertexConsumer);
-		MVMisc.nextVertex(vertexConsumer);
-		
-		matrix.applyToVertex(vertexConsumer, x1, y2, 0).texture(0, 1);
-		data.accept(vertexConsumer);
-		MVMisc.nextVertex(vertexConsumer);
-		
-		matrix.applyToVertex(vertexConsumer, x2, y2, 0).texture(1, 1);
-		data.accept(vertexConsumer);
-		MVMisc.nextVertex(vertexConsumer);
-		
-		matrix.applyToVertex(vertexConsumer, x2, y1, 0).texture(1, 0);
-		data.accept(vertexConsumer);
-		MVMisc.nextVertex(vertexConsumer);
-		
-		// 1.21.11: RenderSystem depth test methods removed
-		MVMisc.endDrawingShader(matrices, vertexConsumer);
-	}
-	
 	
 	// Based on DataFixTypes
 	@SuppressWarnings("unchecked")
-	public static <T extends NbtElement> T update(TypeReference typeRef, T nbt, int oldVersion) {
-		return (T) client.getDataFixer().update(typeRef, new Dynamic<>(NbtOps.INSTANCE, nbt), oldVersion, Version.getDataVersion()).getValue();
+	public static <T extends Tag> T update(TypeReference typeRef, T nbt, int oldVersion) {
+		return (T) client.getFixerUpper().update(typeRef, new Dynamic<>(NbtOps.INSTANCE, nbt), oldVersion, Version.getDataVersion()).getValue();
 	}
 	/**
 	 * If dataVersionTag is not null and a number, this updates from that - otherwise, this updates from defaultOldVersion
 	 */
-	public static <T extends NbtElement> T updateDynamic(TypeReference typeRef, T nbt, NbtElement dataVersionTag, int defaultOldVersion) {
+	public static <T extends Tag> T updateDynamic(TypeReference typeRef, T nbt, Tag dataVersionTag, int defaultOldVersion) {
 		int dataVersion = defaultOldVersion;
-		if (dataVersionTag != null && dataVersionTag instanceof AbstractNbtNumber num)
+		if (dataVersionTag != null && dataVersionTag instanceof NumericTag num)
 			dataVersion = num.intValue();
 		else if (dataVersion == -1)
 			return nbt;
@@ -556,21 +437,18 @@ public class MainUtil {
 	/**
 	 * If a DataVersion tag exists, this updates from that - otherwise, this updates from defaultOldVersion
 	 */
-	public static NbtCompound updateDynamic(TypeReference typeRef, NbtCompound nbt, int defaultOldVersion) {
+	public static CompoundTag updateDynamic(TypeReference typeRef, CompoundTag nbt, int defaultOldVersion) {
 		return updateDynamic(typeRef, nbt, nbt.get("DataVersion"), defaultOldVersion);
 	}
 	/**
 	 * If a DataVersion tag exists, this updates from that - otherwise, nbt is returned
 	 */
-	public static NbtCompound updateDynamic(TypeReference typeRef, NbtCompound nbt) {
+	public static CompoundTag updateDynamic(TypeReference typeRef, CompoundTag nbt) {
 		return updateDynamic(typeRef, nbt, -1);
 	}
 	
-	public static NbtCompound fillId(NbtCompound nbt, String id) {
-		if (!NBTManagers.COMPONENTS_EXIST)
-			return nbt;
-		// 1.21.11: contains(String, byte) removed
-		if (!(nbt.contains("id") && nbt.get("id").getType() == NbtElement.STRING_TYPE))
+	public static CompoundTag fillId(CompoundTag nbt, String id) {
+		if (!(nbt.contains("id") && nbt.get("id").getId() == Tag.TAG_STRING))
 			nbt.putString("id", id);
 		return nbt;
 	}
@@ -593,11 +471,11 @@ public class MainUtil {
 		return output;
 	}
 	
-	public static void setTextFieldValueSilently(TextFieldWidget widget, String text, boolean scrollToEnd) {
-		widget.text = text;
+	public static void setTextFieldValueSilently(EditBox widget, String text, boolean scrollToEnd) {
+		widget.value = text;
 		int cursor = (scrollToEnd ? text.length() : 0);
-		widget.setSelectionStart(cursor);
-		widget.setSelectionEnd(cursor);
+		widget.setCursorPosition(cursor);
+		widget.setHighlightPos(cursor);
 	}
 	
 }

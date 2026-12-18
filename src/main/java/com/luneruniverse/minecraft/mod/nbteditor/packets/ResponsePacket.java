@@ -1,7 +1,7 @@
 package com.luneruniverse.minecraft.mod.nbteditor.packets;
 
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.networking.MVPacket;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-public interface ResponsePacket extends MVPacket {
+public interface ResponsePacket extends CustomPacketPayload {
 	public int getRequestId();
 }

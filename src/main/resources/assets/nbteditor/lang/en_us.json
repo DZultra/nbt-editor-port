@@ -265,6 +265,7 @@
 	"nbteditor.attributes.slot.legs": "Legs",
 	"nbteditor.attributes.slot.feet": "Feet",
 	"nbteditor.attributes.slot.body": "Body",
+	"nbteditor.attributes.slot.saddle": "Saddle",
 	"nbteditor.attributes.new_uuids.success": "§aAttribute UUIDs randomized!",
 	"nbteditor.attributes.new_uuids.no_attributes": "§cThere are no attributes on this subject!",
 	
@@ -616,4 +617,4 @@
 	"nbteditor.hdb.category.miscellaneous": "miscellaneous",
 	"nbteditor.hdb.category.monsters": "monsters",
 	"nbteditor.hdb.category.plants": "plants"
-}
+}

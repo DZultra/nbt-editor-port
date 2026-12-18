@@ -3,8 +3,8 @@ package com.luneruniverse.minecraft.mod.nbteditor.containers;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalEntity;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.TagNames;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.ItemStack;
 
 public class EntityTagContainerIO extends ItemTagContainerIO implements EntityContainerIO {
 	
@@ -35,7 +35,7 @@ public class EntityTagContainerIO extends ItemTagContainerIO implements EntityCo
 	
 	@Override
 	public int writeEntity(LocalEntity container, ItemStack[] contents) {
-		NbtCompound nbt = getNBT(container);
+		CompoundTag nbt = getNBT(container);
 		int output = entityNbtIO.writeNBT(nbt, contents, SourceContainerType.ENTITY);
 		container.setNBT(nbt);
 		return output;

@@ -2,40 +2,40 @@ package com.luneruniverse.minecraft.mod.nbteditor.screens;
 
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.InitializableOverlay;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.Drawable;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.components.Renderable;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
 public class OverlaySupportingScreen extends TickableSupportingScreen {
 
-	public static <T extends Drawable & Element> T setOverlayStatic(T overlay, double z) {
-		return ((OverlaySupportingScreen) MainUtil.client.currentScreen).setOverlay(overlay, z);
+	public static <T extends Renderable & GuiEventListener> T setOverlayStatic(T overlay, double z) {
+		return ((OverlaySupportingScreen) MainUtil.client.gui.screen()).setOverlay(overlay, z);
 	}
-	public static <T extends Drawable & Element> T setOverlayStatic(T overlay) {
+	public static <T extends Renderable & GuiEventListener> T setOverlayStatic(T overlay) {
 		return setOverlayStatic(overlay, 0);
 	}
 	public static <T extends Screen> T setOverlayScreenStatic(T overlay, double z) {
-		return ((OverlaySupportingScreen) MainUtil.client.currentScreen).setOverlayScreen(overlay, z);
+		return ((OverlaySupportingScreen) MainUtil.client.gui.screen()).setOverlayScreen(overlay, z);
 	}
 	public static <T extends Screen> T setOverlayScreenStatic(T overlay) {
 		return setOverlayScreenStatic(overlay, 0);
 	}
 
-	private Element overlay; // extends Drawable & Element
+	private GuiEventListener overlay; // extends Drawable & Element
 	private Screen overlayScreen;
 	private double overlayZ;
 
-	protected OverlaySupportingScreen(Text title) {
+	protected OverlaySupportingScreen(Component title) {
 		super(title);
 	}
 
-	public <T extends Drawable & Element> T setOverlay(T overlay, double z) {
+	public <T extends Renderable & GuiEventListener> T setOverlay(T overlay, double z) {
 		this.overlay = overlay;
 		this.overlayScreen = null;
 		this.overlayZ = z;
@@ -43,7 +43,7 @@ public class OverlaySupportingScreen extends TickableSupportingScreen {
 			initable.initUnchecked(this);
 		return overlay;
 	}
-	public <T extends Drawable & Element> T setOverlay(T overlay) {
+	public <T extends Renderable & GuiEventListener> T setOverlay(T overlay) {
 		return setOverlay(overlay, 0);
 	}
 	public <T extends Screen> T setOverlayScreen(T overlay, double z) {
@@ -60,7 +60,7 @@ public class OverlaySupportingScreen extends TickableSupportingScreen {
 	}
 
 	@SuppressWarnings("unchecked")
-	public <T extends Drawable & Element> T getOverlay() {
+	public <T extends Renderable & GuiEventListener> T getOverlay() {
 		return (T) overlay;
 	}
 	public Screen getOverlayScreen() {
@@ -79,22 +79,22 @@ public class OverlaySupportingScreen extends TickableSupportingScreen {
 	}
 
 	@Override
-	public final void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public final void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		int bgMouseX = (overlay == null ? mouseX : -314);
 		int bgMouseY = (overlay == null ? mouseY : -314);
 		renderMain(matrices, bgMouseX, bgMouseY, delta);
 		if (overlay != null) {
 			boolean translated = (overlayZ != 0);
 			if (translated) {
-				matrices.push();
+				matrices.pushPose();
 				matrices.translate(0.0, 0.0, overlayZ);
 			}
-			((Drawable) overlay).render(matrices, mouseX, mouseY, delta);
+			((Renderable) overlay).render(matrices, mouseX, mouseY, delta);
 			if (translated)
-				matrices.pop();
+				matrices.popPose();
 		}
 	}
-	protected void renderMain(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	protected void renderMain(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		super.render(matrices, mouseX, mouseY, delta);
 	}
 
@@ -108,14 +108,14 @@ public class OverlaySupportingScreen extends TickableSupportingScreen {
 	}
 
 	@Override
-	public boolean mouseClicked(Click click, boolean handled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 		if (overlay != null)
 			return overlay.mouseClicked(click, handled);
 		return super.mouseClicked(click, handled);
 	}
 
 	@Override
-	public boolean mouseReleased(Click click) {
+	public boolean mouseReleased(MouseButtonEvent click) {
 		if (overlay != null)
 			return overlay.mouseReleased(click);
 		return super.mouseReleased(click);
@@ -130,7 +130,7 @@ public class OverlaySupportingScreen extends TickableSupportingScreen {
 	}
 
 	@Override
-	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+	public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
 		if (overlay != null)
 			return overlay.mouseDragged(click, deltaX, deltaY);
 		return super.mouseDragged(click, deltaX, deltaY);
@@ -144,21 +144,21 @@ public class OverlaySupportingScreen extends TickableSupportingScreen {
 	}
 
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		if (overlay != null)
 			return overlay.keyPressed(input);
 		return super.keyPressed(input);
 	}
 
 	@Override
-	public boolean keyReleased(KeyInput input) {
+	public boolean keyReleased(KeyEvent input) {
 		if (overlay != null)
 			return overlay.keyReleased(input);
 		return super.keyReleased(input);
 	}
 
 	@Override
-	public boolean charTyped(CharInput input) {
+	public boolean charTyped(CharacterEvent input) {
 		if (overlay != null)
 			return overlay.charTyped(input);
 		return super.charTyped(input);

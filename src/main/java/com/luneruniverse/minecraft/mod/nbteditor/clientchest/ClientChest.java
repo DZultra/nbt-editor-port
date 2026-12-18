@@ -37,14 +37,14 @@ import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 import com.luneruniverse.minecraft.mod.nbteditor.util.PartitionedLock;
 import com.luneruniverse.minecraft.mod.nbteditor.util.SaveQueue;
 
-import net.minecraft.datafixer.TypeReferences;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.Text;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.datafix.fixes.References;
+import net.minecraft.world.item.ItemStack;
 
 public class ClientChest {
 	
@@ -58,8 +58,8 @@ public class ClientChest {
 	private final Map<Integer, String> pageToName;
 	
 	private final PartitionedLock lock;
-	private final LoadingCache<@NotNull Integer, @NotNull LoadQueue<ClientChestPage>> loadQueues;
-	private final LoadingCache<@NotNull Integer, @NotNull SaveQueue<ClientChestPage>> saveQueues;
+	private final LoadingCache<Integer, LoadQueue<ClientChestPage>> loadQueues;
+	private final LoadingCache<Integer, SaveQueue<ClientChestPage>> saveQueues;
 	private final Map<Integer, Integer> uncachedProcessers;
 	
 	public ClientChest(ClientChestPageCache cache) {
@@ -68,7 +68,7 @@ public class ClientChest {
 		
 		if (PAGE_NAMES.exists()) {
 			try (FileReader reader = new FileReader(PAGE_NAMES, StandardCharsets.UTF_8)) {
-				nameToPage = new Gson().fromJson(reader, new TypeToken<@NotNull Map<String, Integer>>() {}.getType());
+				nameToPage = new Gson().fromJson(reader, new TypeToken<Map<String, Integer>>() {}.getType());
 			} catch (Exception e) {
 				throw new RuntimeException("Unable to read page names!", e);
 			}
@@ -175,7 +175,7 @@ public class ClientChest {
 		if (!CLIENT_CHEST_FOLDER.exists())
 			CLIENT_CHEST_FOLDER.mkdir();
 		try (FileWriter writer = new FileWriter(PAGE_NAMES, StandardCharsets.UTF_8)) {
-			new Gson().toJson(nameToPage, new TypeToken<@NotNull Map<Integer, String>>() {}.getType(), writer);
+			new Gson().toJson(nameToPage, new TypeToken<Map<Integer, String>>() {}.getType(), writer);
 		}
 	}
 	
@@ -303,7 +303,7 @@ public class ClientChest {
 			lock.lockAll();
 			try {
 				Exception toThrow = new Exception("Error unloading page(s)");
-				for (File file : Objects.requireNonNull(CLIENT_CHEST_FOLDER.listFiles())) {
+				for (File file : CLIENT_CHEST_FOLDER.listFiles()) {
 					if (!file.getName().matches("page[0-9]+\\.nbt"))
 						continue;
 					int page = Integer.parseInt(file.getName().substring("page".length(), file.getName().indexOf('.')));
@@ -372,7 +372,7 @@ public class ClientChest {
 			lock.lockAll();
 			try {
 				Exception toThrow = new Exception("Error importing page(s)");
-				for (File file : Objects.requireNonNull(CLIENT_CHEST_FOLDER.listFiles())) {
+				for (File file : CLIENT_CHEST_FOLDER.listFiles()) {
 					if (!file.getName().matches("page[0-9]+\\.nbt"))
 						continue;
 					int page = Integer.parseInt(file.getName().substring("page".length(), file.getName().indexOf('.')));
@@ -436,7 +436,7 @@ public class ClientChest {
 			lock.lockAll();
 			try {
 				Exception toThrow = new Exception("Error updating page(s)");
-				for (File file : Objects.requireNonNull(CLIENT_CHEST_FOLDER.listFiles())) {
+				for (File file : CLIENT_CHEST_FOLDER.listFiles()) {
 					if (!file.getName().matches("page[0-9]+\\.nbt"))
 						continue;
 					int page = Integer.parseInt(file.getName().substring("page".length(), file.getName().indexOf('.')));
@@ -575,10 +575,10 @@ public class ClientChest {
 		if (!file.exists())
 			return Optional.of(Version.getDataVersion());
 
-		NbtCompound pageNbt = MVMisc.readNbt(file);
-		if (!pageNbt.contains("DataVersion") || Objects.requireNonNull(pageNbt.get("DataVersion")).getType() != NbtElement.INT_TYPE)
+		CompoundTag pageNbt = MVMisc.readNbt(file);
+		if (!(pageNbt.get("DataVersion") instanceof IntTag))
 			return Optional.empty();
-		return Optional.of(pageNbt.getInt("DataVersion", 0));
+		return Optional.of(pageNbt.getIntOr("DataVersion", 0));
 	}
 	private DataVersionStatus readDataVersionStatusSync(int page) throws Exception {
 		return DataVersionStatus.of(readDataVersionSync(page));
@@ -606,28 +606,28 @@ public class ClientChest {
 			return new ClientChestPage();
 		}
 		
-		NbtCompound pageNbt = MVMisc.readNbt(file);
-		if (!pageNbt.contains("DataVersion") || Objects.requireNonNull(pageNbt.get("DataVersion")).getType() != NbtElement.INT_TYPE) {
+		CompoundTag pageNbt = MVMisc.readNbt(file);
+		if (!(pageNbt.get("DataVersion") instanceof IntTag)) {
 			ClientChestPage output = ClientChestPage.unknownDataVersion();
 			cache.cachePage(page, output);
 			return output;
 		}
-		int dataVersion = pageNbt.getInt("DataVersion", 0);
+		int dataVersion = pageNbt.getIntOr("DataVersion", 0);
 		if (dataVersion != Version.getDataVersion()) {
 			ClientChestPage output = ClientChestPage.wrongDataVersion(dataVersion);
 			cache.cachePage(page, output);
 			return output;
 		}
 
-		NbtList itemsNbt = pageNbt.getListOrEmpty("items");
+		ListTag itemsNbt = pageNbt.getListOrEmpty("items");
 		ItemStack[] items = new ItemStack[54];
 		DynamicItems dynamicItems = new DynamicItems();
 		boolean empty = true;
 		int i = -1;
-		for (NbtElement itemElementNbt : itemsNbt) {
+		for (Tag itemElementNbt : itemsNbt) {
 			i++;
-			NbtCompound itemNbt = (NbtCompound) itemElementNbt;
-			if (itemNbt.contains("dynamic") && Objects.requireNonNull(itemNbt.get("dynamic")).getType() == NbtElement.BYTE_TYPE && itemNbt.getBoolean("dynamic", false)) {
+			CompoundTag itemNbt = (CompoundTag) itemElementNbt;
+			if (itemNbt.getBooleanOr("dynamic", false)) {
 				itemNbt.remove("dynamic");
 				dynamicItems.add(i, itemNbt, false);
 				empty = false;
@@ -665,12 +665,12 @@ public class ClientChest {
 		ItemStack[] items = pageData.getItemsOrThrow();
 		DynamicItems dynamicItems = pageData.dynamicItems();
 		
-		NbtCompound pageNbt = new NbtCompound();
+		CompoundTag pageNbt = new CompoundTag();
 		pageNbt.putInt("DataVersion", Version.getDataVersion());
 		
-		NbtList itemsNbt = new NbtList();
+		ListTag itemsNbt = new ListTag();
 		for (int i = 0; i < items.length; i++) {
-			NbtCompound itemNbt;
+			CompoundTag itemNbt;
 			if (dynamicItems.isSlot(i))
 				itemNbt = dynamicItems.getOriginalNbt(i);
 			else
@@ -721,8 +721,8 @@ public class ClientChest {
 			throw new IllegalStateException("Cannot import an up to date page!");
 		}
 		
-		NbtCompound pageNbt = MVMisc.readNbt(file);
-		if (pageNbt.contains("DataVersion") && Objects.requireNonNull(pageNbt.get("DataVersion")).getType() == NbtElement.INT_TYPE) {
+		CompoundTag pageNbt = MVMisc.readNbt(file);
+		if (pageNbt.get("DataVersion") instanceof IntTag) {
 			if (ignoreInvalidDataVersion)
 				return;
 			throw new IllegalStateException("Cannot import a page with a DataVersion tag!");
@@ -749,10 +749,10 @@ public class ClientChest {
 			throw new IllegalStateException("Cannot update an already up to date page!");
 		}
 		
-		NbtCompound pageNbt = MVMisc.readNbt(file);
+		CompoundTag pageNbt = MVMisc.readNbt(file);
 		int dataVersion;
 		try {
-			dataVersion = ((pageNbt.contains("DataVersion") && Objects.requireNonNull(pageNbt.get("DataVersion")).getType() == NbtElement.INT_TYPE) ? pageNbt.getInt("DataVersion", 0) :
+			dataVersion = (pageNbt.get("DataVersion") instanceof IntTag ? pageNbt.getIntOr("DataVersion", 0) :
 					defaultDataVersion.orElseThrow(() -> new IllegalStateException("Missing DataVersion tag and default DataVersion!")));
 			if (dataVersion == Version.getDataVersion())
 				throw new IllegalStateException("Cannot update an already up to date page!");
@@ -766,25 +766,25 @@ public class ClientChest {
 		
 		Files.copy(file.toPath(), new File(CLIENT_CHEST_FOLDER, "updating_page" + page + "_" + System.currentTimeMillis() + ".nbt").toPath());
 		
-		NbtList itemsNbt = pageNbt.getListOrEmpty("items");
+		ListTag itemsNbt = pageNbt.getListOrEmpty("items");
 		ItemStack[] items = new ItemStack[54];
 		DynamicItems dynamicItems = new DynamicItems();
 		boolean empty = true;
 		int i = -1;
-		for (NbtElement itemElementNbt : itemsNbt) {
+		for (Tag itemElementNbt : itemsNbt) {
 			i++;
-			NbtCompound itemNbt = (NbtCompound) itemElementNbt;
-			boolean dynamic = (itemNbt.contains("dynamic") && itemNbt.get("dynamic").getType() == NbtElement.BYTE_TYPE && itemNbt.getBoolean("dynamic", false));
+			CompoundTag itemNbt = (CompoundTag) itemElementNbt;
+			boolean dynamic = (itemNbt.contains("dynamic") && itemNbt.get("dynamic").getId() == Tag.TAG_BYTE && itemNbt.getBooleanOr("dynamic", false));
 			if (dynamic)
 				itemNbt.remove("dynamic");
 			
-			itemNbt = MainUtil.updateDynamic(TypeReferences.ITEM_STACK, itemNbt, dataVersion);
+			itemNbt = MainUtil.updateDynamic(References.ITEM_STACK, itemNbt, dataVersion);
 			
 			if (dynamic) {
 				dynamicItems.add(i, itemNbt, false);
 				empty = false;
 			} else {
-				final NbtCompound finalItemNbt = itemNbt;
+				final CompoundTag finalItemNbt = itemNbt;
 				items[i] = MVMisc.withDefaultRegistryManager(() -> NBTManagers.ITEM.deserialize(finalItemNbt, true));
 				if (empty && items[i] != null && !items[i].isEmpty())
 					empty = false;
@@ -807,8 +807,8 @@ public class ClientChest {
 		if (!file.exists())
 			throw new IllegalStateException("Cannot discard an up to date page!");
 		
-		NbtCompound pageNbt = MVMisc.readNbt(file);
-		if (pageNbt.contains("DataVersion") && Objects.requireNonNull(pageNbt.get("DataVersion")).getType() == NbtElement.INT_TYPE && pageNbt.getInt("DataVersion", 0) == Version.getDataVersion())
+		CompoundTag pageNbt = MVMisc.readNbt(file);
+		if (pageNbt.get("DataVersion") instanceof IntTag && pageNbt.getIntOr("DataVersion", 0) == Version.getDataVersion())
 			throw new IllegalStateException("Cannot discard an up to date page!");
 		
 		cache.cacheEmptyPage(page);
@@ -835,9 +835,9 @@ public class ClientChest {
 	private void warnCorrupt() {
 		if (MainUtil.client.player == null)
 			return;
-		MainUtil.client.player.sendMessage(attachShowFolder(TextInst.translatable("nbteditor.client_chest.corrupt_warning")), false);
+		MainUtil.client.player.sendSystemMessage(attachShowFolder(TextInst.translatable("nbteditor.client_chest.corrupt_warning")));
 	}
-	public static Text attachShowFolder(EditableText text) {
+	public static Component attachShowFolder(EditableText text) {
 		return text.append(" ").append(TextInst.translatable("nbteditor.file_options.show").styled(
 				style -> style.withClickEvent(new ClickEvent.OpenFile(CLIENT_CHEST_FOLDER.getAbsolutePath()))));
 	}

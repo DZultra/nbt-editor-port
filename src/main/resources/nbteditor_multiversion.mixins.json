@@ -2,20 +2,16 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.luneruniverse.minecraft.mod.nbteditor.multiversion.mixin",
-  "compatibilityLevel": "JAVA_21",
-  "refmap": "nbteditor-refmap.json",
-  "plugin": "com.luneruniverse.minecraft.mod.nbteditor.multiversion.mixin.toggled.MVMixinPlugin",
+  "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "PacketByteBufMixin",
-    "BlockEntityMixin",
     "ItemStackMixin"
   ],
   "client": [
-    "ScreenHandlerMixin",
-    "DrawableMixin",
-    "ScreenMixin",
-    "AbstractParentElementMixin",
-    "ParentElementMixin"
+    "AbstractContainerEventHandlerMixin",
+    "BookAccessMixin",
+    "ContainerEventHandlerMixin",
+    "RenderableMixin",
+    "ScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -10,22 +10,22 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-import org.lwjgl.glfw.GLFW;
-
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import net.minecraft.client.input.KeyInput;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.containers.ClientHandledScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.containers.ClientScreenHandler;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.InputOverlay;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.StringInput;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.ItemTagReferences;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.platform.InputConstants;
 
-import net.minecraft.inventory.Inventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.world.Container;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
 import tsp.headdb.ported.HeadAPI;
 import tsp.headdb.ported.Utils;
 
@@ -134,54 +134,54 @@ public class PagedPane extends ClientHandledScreen {
      * Renders the inventory again
      */
     public void reRender() {
-        this.handler.getInventory().clear();
-        pages.get(currentIndex).render(this.handler.getInventory());
-        
+        this.menu.getContainer().clearContent();
+        pages.get(currentIndex).render(this.menu.getContainer());
+
         controlBack = null;
         controlNext = null;
         controlMain = null;
-        createControls(this.handler.getInventory());
+        createControls(this.menu.getContainer());
     }
-    
+
     private boolean shiftKey;
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
     	int keyCode = input.key();
-    	if (keyCode == GLFW.GLFW_KEY_LEFT_SHIFT || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT)
+    	if (keyCode == InputConstants.KEY_LSHIFT || keyCode == InputConstants.KEY_RSHIFT)
     		shiftKey = true;
     	return super.keyPressed(input);
     }
     @Override
-    public boolean keyReleased(KeyInput input) {
+    public boolean keyReleased(KeyEvent input) {
     	int keyCode = input.key();
-    	if (keyCode == GLFW.GLFW_KEY_LEFT_SHIFT || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT)
+    	if (keyCode == InputConstants.KEY_LSHIFT || keyCode == InputConstants.KEY_RSHIFT)
     		shiftKey = false;
     	return super.keyReleased(input);
     }
-    
+
     @Override
-    protected void onMouseClick(Slot slot, int slotId, int button, SlotActionType actionType) {
+    protected void slotClicked(Slot slot, int slotId, int button, ContainerInput actionType) {
     	if (slot == null)
     		return;
-    	slotId = slot.id;
+    	slotId = slot.index;
     	
     	InventoryClickEvent event = new InventoryClickEvent(slot, slotId, button, actionType, ClickTypeMod.get(button == 1, shiftKey));
     	
     	// back item
-        if (event.getSlotId() == getInventory().size() - 8) {
+        if (event.getSlotId() == getInventory().getContainerSize() - 8) {
             if (controlBack != null) {
                 controlBack.onClick(event);
             }
             return;
         }
         // next item
-        else if (event.getSlotId() == getInventory().size() - 2) {
+        else if (event.getSlotId() == getInventory().getContainerSize() - 2) {
             if (controlNext != null) {
                 controlNext.onClick(event);
             }
             return;
         }
-        else if (event.getSlotId() == getInventory().size() - 5) {
+        else if (event.getSlotId() == getInventory().getContainerSize() - 5) {
             if (controlMain != null){
                 controlMain.onClick(event);
             }
@@ -190,10 +190,10 @@ public class PagedPane extends ClientHandledScreen {
 
         pages.get(currentIndex).handleClick(event);
     }
-    
+
     @Override
-    public void close() {
-    	MainUtil.client.player.closeHandledScreen();
+    public void onClose() {
+    	MainUtil.client.player.closeContainer();
     }
 
     /**
@@ -201,8 +201,8 @@ public class PagedPane extends ClientHandledScreen {
      *
      * @return The inventory.
      */
-    public Inventory getInventory() {
-        return this.handler.getInventory();
+    public Container getInventory() {
+        return this.menu.getContainer();
     }
 
     /**
@@ -210,11 +210,11 @@ public class PagedPane extends ClientHandledScreen {
      *
      * @param inventory The inventory
      */
-    protected void createControls(Inventory inventory) {
+    protected void createControls(Container inventory) {
         // create separator
         fillRow(
-                inventory.size() / 9 - 2,
-                new ItemStack(Items.BLACK_STAINED_GLASS_PANE),
+                inventory.getContainerSize() / 9 - 2,
+                new ItemStack(Items.STAINED_GLASS_PANE.black()),
                 inventory
         );
 
@@ -231,7 +231,7 @@ public class PagedPane extends ClientHandledScreen {
             );
             ItemStack itemStack = setMeta(HeadAPI.getHeadByValue("eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvODY1MmUyYjkzNmNhODAyNmJkMjg2NTFkN2M5ZjI4MTlkMmU5MjM2OTc3MzRkMThkZmRiMTM1NTBmOGZkYWQ1ZiJ9fX0=").getItemStack(), name, lore);
             controlBack = new Button(itemStack, event -> selectPage(currentIndex - 1));
-            inventory.setStack(inventory.size() - 8, itemStack);
+            inventory.setItem(inventory.getContainerSize() - 8, itemStack);
         }
 
         if (getCurrentPage() < getPageAmount()) {
@@ -247,7 +247,7 @@ public class PagedPane extends ClientHandledScreen {
             );
             ItemStack itemStack = setMeta(HeadAPI.getHeadByValue("eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMmEzYjhmNjgxZGFhZDhiZjQzNmNhZThkYTNmZTgxMzFmNjJhMTYyYWI4MWFmNjM5YzNlMDY0NGFhNmFiYWMyZiJ9fX0=").getItemStack(), name, lore);
             controlNext = new Button(itemStack, event -> selectPage(getCurrentPage()));
-            inventory.setStack(inventory.size() - 2, itemStack);
+            inventory.setItem(inventory.getContainerSize() - 2, itemStack);
         }
 
         {
@@ -273,15 +273,15 @@ public class PagedPane extends ClientHandledScreen {
                     InventoryUtils.openDatabase();
                 }
             });
-            inventory.setStack(inventory.size() - 5, itemStack);
+            inventory.setItem(inventory.getContainerSize() - 5, itemStack);
         }
     }
 
-    private void fillRow(int rowIndex, ItemStack itemStack, Inventory inventory) {
+    private void fillRow(int rowIndex, ItemStack itemStack, Container inventory) {
         int yMod = rowIndex * 9;
         for (int i = 0; i < 9; i++) {
             int slot = yMod + i;
-            inventory.setStack(slot, setMeta(itemStack, ""));
+            inventory.setItem(slot, setMeta(itemStack, ""));
         }
     }
 
@@ -296,7 +296,7 @@ public class PagedPane extends ClientHandledScreen {
      */
     public void open() {
         reRender();
-        MainUtil.client.setScreen(this);
+        MainUtil.client.gui.setScreen(this);
     }
 
     private static class Page {
@@ -312,7 +312,7 @@ public class PagedPane extends ClientHandledScreen {
          */
         void handleClick(InventoryClickEvent event) {
             // user clicked in his own inventory. Silently drop it
-            if (event.getSlotId() > event.getSlot().inventory.size()) {
+            if (event.getSlotId() > event.getSlot().container.getContainerSize()) {
                 return;
             }
             if (event.getSlotId() >= buttons.size()) {
@@ -355,11 +355,11 @@ public class PagedPane extends ClientHandledScreen {
         /**
          * @param inventory The inventory to render in
          */
-        void render(Inventory inventory) {
+        void render(Container inventory) {
             for (int i = 0; i < buttons.size(); i++) {
                 Button button = buttons.get(i);
 
-                inventory.setStack(i, button.getItemStack());
+                inventory.setItem(i, button.getItemStack());
             }
         }
 

@@ -3,6 +3,7 @@ package com.luneruniverse.minecraft.mod.nbteditor.screens.factories;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalItem;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalNBT;
@@ -11,8 +12,6 @@ import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVTooltip;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.BlockReference;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.NBTReference;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.itemreferences.ItemReference;
@@ -22,35 +21,30 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.FormattedTextFi
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.ItemTagReferences;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.SignSideTagReferences;
 import com.luneruniverse.minecraft.mod.nbteditor.util.StyleUtil;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.block.AbstractSignBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.HangingSignBlock;
-import net.minecraft.block.WallHangingSignBlock;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.item.HangingSignItem;
-import net.minecraft.item.SignItem;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.DyeColor;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.renderer.blockentity.AbstractSignRenderer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.HangingSignItem;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CeilingHangingSignBlock;
+import net.minecraft.world.level.block.SignBlock;
+import net.minecraft.world.level.block.WallHangingSignBlock;
 
 public class SignboardScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
-	
-	// Double sided & waxable
-	private static boolean NEW_FEATURES = Version.<Boolean>newSwitch()
-			.range("1.20.0", null, true)
-			.range(null, "1.19.4", false)
-			.get();
 	
 	private static int getRenderedColor(DyeColor dye) {
 		if (dye == DyeColor.BLACK)
 			return 0xFFF0EBCC;
-		return MVMisc.scaleRgb(dye.getSignColor(), 0.4);
+		return AbstractSignRenderer.DARK_TEXT_COLORS.pick(dye);
 	}
 	
 	private final Identifier texture;
@@ -60,21 +54,13 @@ public class SignboardScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	public SignboardScreen(NBTReference<L> ref) {
 		super(TextInst.of("Signboard"), ref);
 		
-		String woodType;
-		boolean hanging;
-		if (NEW_FEATURES) {
-			Block block = null;
-			if (ref instanceof ItemReference itemRef)
-				block = ((SignItem) itemRef.getItem().getItem()).getBlock();
-			else if (ref instanceof BlockReference blockRef)
-				block = blockRef.getBlock();
-			woodType = AbstractSignBlock.getWoodType(block).name();
-			hanging = block instanceof HangingSignBlock || block instanceof WallHangingSignBlock;
-		} else {
-			String id = ref.getId().getPath();
-			woodType = id.replaceAll("(_wall)?(_hanging)?_sign$", "");
-			hanging = id.matches("^[a-z_]+_hanging_sign$");
-		}
+		Block block = null;
+		if (ref instanceof ItemReference itemRef)
+			block = ((BlockItem) itemRef.getItem().getItem()).getBlock();
+		else if (ref instanceof BlockReference blockRef)
+			block = blockRef.getBlock();
+		String woodType = SignBlock.getWoodType(block).name();
+		boolean hanging = block instanceof CeilingHangingSignBlock || block instanceof WallHangingSignBlock;
 		String textureName;
 		if (hanging) {
 			textureName = switch (woodType) {
@@ -87,72 +73,57 @@ public class SignboardScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 			textureName = woodType + "_planks";
 		texture = IdentifierInst.of("minecraft", "textures/block/" + textureName + ".png");
 		
-		if (NBTManagers.COMPONENTS_EXIST) {
-			if (localNBT instanceof LocalItem localItem) {
-				NbtCompound nbt = ItemTagReferences.BLOCK_ENTITY_DATA.get(localItem.getEditableItem());
-				nbt.putString("id",
-						localItem.getItemType() instanceof HangingSignItem ? "minecraft:hanging_sign" : "minecraft:sign");
-				ItemTagReferences.BLOCK_ENTITY_DATA.set(localItem.getEditableItem(), nbt);
-			}
+		if (localNBT instanceof LocalItem localItem) {
+			CompoundTag nbt = ItemTagReferences.BLOCK_ENTITY_DATA.get(localItem.getEditableItem());
+			nbt.putString("id",
+					localItem.getItemType() instanceof HangingSignItem ? "minecraft:hanging_sign" : "minecraft:sign");
+			ItemTagReferences.BLOCK_ENTITY_DATA.set(localItem.getEditableItem(), nbt);
 		}
 	}
 	
-	private NbtCompound getSideNbt() {
-		NbtCompound nbt;
+	private CompoundTag getSideNbt() {
+		CompoundTag nbt;
 		if (localNBT instanceof LocalItem localItem)
 			nbt = ItemTagReferences.BLOCK_ENTITY_DATA.get(localItem.getEditableItem());
 		else {
 			nbt = localNBT.getNBT();
 			if (nbt == null)
-				return new NbtCompound();
+				return new CompoundTag();
 		}
 		
-		if (NEW_FEATURES)
-			return nbt.getCompound(back ? "back_text" : "front_text").orElse(new NbtCompound());
-		return nbt;
+		return nbt.getCompoundOrEmpty(back ? "back_text" : "front_text");
 	}
-	private void setSideNbt(NbtCompound sideNbt) {
-		if (!NEW_FEATURES) {
-			if (localNBT instanceof LocalItem localItem)
-				ItemTagReferences.BLOCK_ENTITY_DATA.set(localItem.getEditableItem(), sideNbt);
-			else
-				localNBT.setNBT(sideNbt);
-			return;
-		}
-		
+	private void setSideNbt(CompoundTag sideNbt) {
 		if (localNBT instanceof LocalItem localItem) {
-			NbtCompound nbt = ItemTagReferences.BLOCK_ENTITY_DATA.get(localItem.getEditableItem());
+			CompoundTag nbt = ItemTagReferences.BLOCK_ENTITY_DATA.get(localItem.getEditableItem());
 			nbt.put(back ? "back_text" : "front_text", sideNbt);
 			ItemTagReferences.BLOCK_ENTITY_DATA.set(localItem.getEditableItem(), nbt);
 		} else {
-			NbtCompound nbt = localNBT.getNBT();
+			CompoundTag nbt = localNBT.getNBT();
 			nbt.put(back ? "back_text" : "front_text", sideNbt);
 			localNBT.setNBT(nbt);
 		}
 	}
-	private void modifySideNbt(Consumer<NbtCompound> modifier) {
-		NbtCompound sideNbt = getSideNbt();
+	private void modifySideNbt(Consumer<CompoundTag> modifier) {
+		CompoundTag sideNbt = getSideNbt();
 		modifier.accept(sideNbt);
 		setSideNbt(sideNbt);
 	}
 	
 	private void setWaxed(boolean waxed) {
-		if (!NEW_FEATURES)
-			throw new IllegalStateException("Incorrect version!");
-		
 		if (localNBT instanceof LocalItem localItem) {
-			NbtCompound nbt = ItemTagReferences.BLOCK_ENTITY_DATA.get(localItem.getEditableItem());
+			CompoundTag nbt = ItemTagReferences.BLOCK_ENTITY_DATA.get(localItem.getEditableItem());
 			nbt.putBoolean("is_waxed", waxed);
 			ItemTagReferences.BLOCK_ENTITY_DATA.set(localItem.getEditableItem(), nbt);
 		} else {
-			NbtCompound nbt = localNBT.getNBT();
+			CompoundTag nbt = localNBT.getNBT();
 			nbt.putBoolean("is_waxed", waxed);
 			localNBT.setNBT(nbt);
 		}
 		checkSave();
 	}
 	private boolean isWaxed() {
-		NbtCompound nbt;
+		CompoundTag nbt;
 		if (localNBT instanceof LocalItem localItem)
 			nbt = ItemTagReferences.BLOCK_ENTITY_DATA.get(localItem.getEditableItem());
 		else
@@ -169,51 +140,38 @@ public class SignboardScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	}
 	
 	private void setColor(DyeColor color) {
-		// 1.21.11: DyeColor.getName() removed, use asString()
-		modifySideNbt(nbt -> SignSideTagReferences.COLOR.set(nbt, color.asString()));
+		modifySideNbt(nbt -> SignSideTagReferences.COLOR.set(nbt, color.getSerializedName()));
 		checkSave();
 	}
 	private DyeColor getColor() {
-		// 1.21.11: DyeColor.byName() removed, use valueOf with uppercase
-		String colorName = SignSideTagReferences.COLOR.get(getSideNbt());
-		try {
-			return DyeColor.valueOf(colorName.toUpperCase(java.util.Locale.ROOT));
-		} catch (IllegalArgumentException e) {
-			return DyeColor.BLACK;
-		}
+		return DyeColor.byName(SignSideTagReferences.COLOR.get(getSideNbt()), DyeColor.BLACK);
 	}
 	
-	private void setLines(List<Text> lines) {
-		// Signs require exactly 4 lines - pad if necessary
-		List<Text> paddedLines = new java.util.ArrayList<>(lines.stream()
-				.map(this::fixClickEvent).map(line -> NEW_FEATURES ? fixEditable(line) : line).toList());
-		while (paddedLines.size() < 4)
-			paddedLines.add(TextInst.of(""));
-		// Trim to 4 lines if there are more
-		if (paddedLines.size() > 4)
-			paddedLines = paddedLines.subList(0, 4);
-		List<Text> finalLines = paddedLines;
-		modifySideNbt(nbt -> SignSideTagReferences.TEXT.set(nbt, finalLines));
+	private void setLines(List<Component> lines) {
+		List<Component> newLines = lines.stream().limit(4).map(this::fixClickEvent).map(this::fixEditable).collect(Collectors.toList());
+		while (newLines.size() < 4) // Signs with less than 4 lines are invalid
+			newLines.add(TextInst.of(""));
+		modifySideNbt(nbt -> SignSideTagReferences.TEXT.set(nbt, newLines));
 		checkSave();
 	}
-	private List<Text> getLines() {
-		List<Text> output = SignSideTagReferences.TEXT.get(getSideNbt());
+	private List<Component> getLines() {
+		List<Component> output = SignSideTagReferences.TEXT.get(getSideNbt());
 		while (output.size() < 4)
 			output.add(TextInst.of(""));
 		return output;
 	}
 	
-	private Text fixClickEvent(Text line) { // https://bugs.mojang.com/browse/MC-62833
+	private Component fixClickEvent(Component line) { // https://bugs.mojang.com/browse/MC-62833
 		ClickEvent event = getClickEvent(line);
 		if (event == null)
 			return line;
 		return TextInst.copy(line).styled(style -> style.withClickEvent(event));
 	}
-	private ClickEvent getClickEvent(Text text) {
+	private ClickEvent getClickEvent(Component text) {
 		ClickEvent event = text.getStyle().getClickEvent();
 		if (event != null)
 			return event;
-		for (Text child : text.getSiblings()) {
+		for (Component child : text.getSiblings()) {
 			event = getClickEvent(child);
 			if (event != null)
 				return event;
@@ -221,7 +179,7 @@ public class SignboardScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 		return null;
 	}
 	
-	private Text fixEditable(Text line) { // {"extra":[{...}]} makes the sign uneditable
+	private Component fixEditable(Component line) { // {"extra":[{...}]} makes the sign uneditable
 		if (StyleUtil.identical(line.getStyle(), Style.EMPTY) && line.getSiblings().size() == 1 &&
 				line.getSiblings().get(0).getSiblings().isEmpty()) {
 			return line.getSiblings().get(0);
@@ -231,32 +189,30 @@ public class SignboardScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	
 	@Override
 	protected void initEditor() {
-		if (NEW_FEATURES) {
-			addDrawableChild(MVMisc.newButton(16, 64, 100, 20,
-					TextInst.translatable("nbteditor.signboard.side." + (back ? "back" : "front")), btn -> {
-				back = !back;
-				clearChildren();
-				init();
-			}));
-			addDrawableChild(MVMisc.newButton(16 + 104, 64, 100, 20,
-					TextInst.translatable("nbteditor.signboard.wax." + (isWaxed() ? "enabled" : "disabled")), btn -> {
-				boolean prevWaxed = isWaxed();
-				setWaxed(!prevWaxed);
-				btn.setMessage(TextInst.translatable("nbteditor.signboard.wax." + (prevWaxed ? "disabled" : "enabled")));
-			}));
-		}
+		addRenderableWidget(MVMisc.newButton(16, 64, 100, 20,
+				TextInst.translatable("nbteditor.signboard.side." + (back ? "back" : "front")), btn -> {
+			back = !back;
+			clearWidgets();
+			init();
+		}));
+		addRenderableWidget(MVMisc.newButton(16 + 104, 64, 100, 20,
+				TextInst.translatable("nbteditor.signboard.wax." + (isWaxed() ? "enabled" : "disabled")), btn -> {
+			boolean prevWaxed = isWaxed();
+			setWaxed(!prevWaxed);
+			btn.setMessage(TextInst.translatable("nbteditor.signboard.wax." + (prevWaxed ? "disabled" : "enabled")));
+		}));
 		
-		int glowingBtnX = 16 + (NEW_FEATURES ? 104 * 2 : 0);
+		int glowingBtnX = 16 + 104 * 2;
 		int glowingBtnY = 64;
-		AtomicReference<ButtonWidget> glowingBtn = new AtomicReference<>();
+		AtomicReference<Button> glowingBtn = new AtomicReference<>();
 		
-		ButtonDropdownWidget colors = addSelectableChild(new ButtonDropdownWidget(glowingBtnX, glowingBtnY + 20, 20, 20, null, 20, 20) {
+		ButtonDropdownWidget colors = addWidget(new ButtonDropdownWidget(glowingBtnX, glowingBtnY + 20, 20, 20, null, 20, 20) {
 			@Override
-			public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-				matrices.push();
+			public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
+				matrices.pushPose();
 				matrices.translate(0.0, 0.0, 2.0);
 				super.render(matrices, mouseX, mouseY, delta);
-				matrices.pop();
+				matrices.popPose();
 			}
 		});
 		for (DyeColor color : DyeColor.values()) {
@@ -265,16 +221,14 @@ public class SignboardScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 				colors.setOpen(false);
 				glowingBtn.get().setMessage(TextInst.translatable("nbteditor.signboard.glowing.enabled")
 						.styled(style -> style.withColor(getRenderedColor(getColor()))));
-			// 1.21.11: DyeColor.getName() removed, use asString()
-		}, new MVTooltip(TextInst.of(color.asString())));
+			}, new MVTooltip(TextInst.of(color.getSerializedName())));
 		}
 		colors.build();
 		
-		glowingBtn.set(addDrawableChild(MVMisc.newButton(glowingBtnX, glowingBtnY, 100, 20,
+		glowingBtn.set(addRenderableWidget(MVMisc.newButton(glowingBtnX, glowingBtnY, 100, 20,
 				TextInst.translatable("nbteditor.signboard.glowing." + (isGlowing() ? "enabled" : "disabled"))
 				.styled(style -> style.withColor(getRenderedColor(getColor()))), btn -> {
 			boolean prevGlowing = isGlowing();
-			// 1.21.11: Screen.hasShiftDown() removed
 			if (prevGlowing && MVMisc.hasShiftDown()) {
 				colors.setOpen(true);
 				return;
@@ -286,17 +240,17 @@ public class SignboardScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 				colors.setOpen(true);
 		}, new MVTooltip("nbteditor.signboard.glowing.desc"))));
 		
-		lines = addDrawableChild(FormattedTextFieldWidget.create(lines, 16, 64 + 24, width - 32, height - 80 - 24,
-				getLines(), Style.EMPTY.withColor(Formatting.BLACK), this::setLines));
+		lines = addRenderableWidget(FormattedTextFieldWidget.create(lines, 16, 64 + 24, width - 32, height - 80 - 24,
+				getLines(), Style.EMPTY.withColor(ChatFormatting.BLACK), this::setLines));
 		lines.setMaxLines(4);
 		lines.setBackgroundColor(0);
 		lines.setShadow(false);
 		
-		addDrawable(colors); // Render on top of FormattedTextFieldWidget highlights
+		renderables.add(colors); // Render on top of FormattedTextFieldWidget highlights
 	}
 	
 	@Override
-	protected void preRenderEditor(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	protected void preRenderEditor(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		MVDrawableHelper.drawTexture(matrices, texture, 16, 64 + 24 * 2, 0, 0, width - 32, height - 80 - 24 * 2);
 	}
 	

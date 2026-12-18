@@ -7,20 +7,21 @@ import java.util.function.UnaryOperator;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawable;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVElement;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarrationTrigger;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 
 public class List2D extends Panel<List2D.List2DValue> {
 	
 	public static abstract class List2DValue implements MVDrawable, MVElement {
 		
-		protected static final MinecraftClient client = MinecraftClient.getInstance();
-		protected static final TextRenderer textRenderer = client.textRenderer;
+		protected static final Minecraft client = Minecraft.getInstance();
+		protected static final Font textRenderer = client.font;
 		
 		private boolean insideList;
 		
@@ -40,7 +41,7 @@ public class List2D extends Panel<List2D.List2DValue> {
 	private int itemPadding;
 	
 	private final List<PositionedPanelElement<List2DValue>> elements;
-	private Element finalEventHandler;
+	private GuiEventListener finalEventHandler;
 	
 	public List2D(int x, int y, int width, int height, int outerPadding, int itemWidth, int itemHeight, int itemPadding) {
 		super(x, y, width, height, outerPadding, true);
@@ -51,7 +52,7 @@ public class List2D extends Panel<List2D.List2DValue> {
 		
 		this.elements = new ArrayList<>();
 	}
-	public List2D setFinalEventHandler(Element finalEventHandler) {
+	public List2D setFinalEventHandler(GuiEventListener finalEventHandler) {
 		this.finalEventHandler = finalEventHandler;
 		return this;
 	}
@@ -95,12 +96,12 @@ public class List2D extends Panel<List2D.List2DValue> {
 	}
 	
 	@Override
-	public boolean mouseClicked(Click click, boolean handled) {
-		return super.mouseClicked(click, handled) || finalEventHandler.mouseClicked(new Click(click.x() - x, click.y() - y, click.buttonInfo()), handled);
+	public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
+		return super.mouseClicked(click, handled) || finalEventHandler.mouseClicked(new MouseButtonEvent(click.x() - x, click.y() - y, click.buttonInfo()), handled);
 	}
 	@Override
-	public boolean mouseReleased(Click click) {
-		return super.mouseReleased(click) || finalEventHandler.mouseReleased(new Click(click.x() - x, click.y() - y, click.buttonInfo()));
+	public boolean mouseReleased(MouseButtonEvent click) {
+		return super.mouseReleased(click) || finalEventHandler.mouseReleased(new MouseButtonEvent(click.x() - x, click.y() - y, click.buttonInfo()));
 	}
 	
 	@Override
@@ -109,8 +110,8 @@ public class List2D extends Panel<List2D.List2DValue> {
 		finalEventHandler.mouseMoved(mouseX, mouseY);
 	}
 	@Override
-	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
-		return super.mouseDragged(click, deltaX, deltaY) || finalEventHandler.mouseDragged(new Click(click.x() - x, click.y() - y, click.buttonInfo()), deltaX, deltaY);
+	public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
+		return super.mouseDragged(click, deltaX, deltaY) || finalEventHandler.mouseDragged(new MouseButtonEvent(click.x() - x, click.y() - y, click.buttonInfo()), deltaX, deltaY);
 	}
 	@Override
 	protected void updateMousePos(double mouseX, double mouseY) {
@@ -135,27 +136,27 @@ public class List2D extends Panel<List2D.List2DValue> {
 	}
 	
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		return super.keyPressed(input) || finalEventHandler.keyPressed(input);
 	}
 	@Override
-	public boolean keyReleased(KeyInput input) {
+	public boolean keyReleased(KeyEvent input) {
 		return super.keyReleased(input) || finalEventHandler.keyReleased(input);
 	}
 	@Override
-	public boolean charTyped(CharInput input) {
+	public boolean charTyped(CharacterEvent input) {
 		return super.charTyped(input) || finalEventHandler.charTyped(input);
 	}
 	
 	
 	@Override
-	public void appendNarrations(NarrationMessageBuilder builder) {
+	public void updateNarration(NarrationElementOutput builder) {
 		
 	}
 	
 	@Override
-	public SelectionType getType() {
-		return SelectionType.FOCUSED;
+	public NarrationPriority narrationPriority(NarrationTrigger trigger) {
+		return NarrationPriority.FOCUSED;
 	}
 	
 }

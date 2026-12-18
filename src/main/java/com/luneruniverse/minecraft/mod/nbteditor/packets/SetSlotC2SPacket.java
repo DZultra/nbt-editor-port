@@ -1,15 +1,17 @@
 package com.luneruniverse.minecraft.mod.nbteditor.packets;
 
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.IdentifierInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.networking.MVPacket;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.util.Identifier;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.world.item.ItemStack;
 
-public class SetSlotC2SPacket implements MVPacket {
+public class SetSlotC2SPacket implements CustomPacketPayload {
 	
-	public static final Identifier ID = IdentifierInst.of("nbteditor", "set_slot");
+	public static final Type<SetSlotC2SPacket> TYPE = new Type<>(IdentifierInst.of("nbteditor", "set_slot"));
+	public static final StreamCodec<RegistryFriendlyByteBuf, SetSlotC2SPacket> CODEC =
+			CustomPacketPayload.codec(SetSlotC2SPacket::write, SetSlotC2SPacket::new);
 	
 	private final int slot;
 	private final ItemStack item;
@@ -18,9 +20,9 @@ public class SetSlotC2SPacket implements MVPacket {
 		this.slot = slot;
 		this.item = item;
 	}
-	public SetSlotC2SPacket(PacketByteBuf payload) {
+	private SetSlotC2SPacket(RegistryFriendlyByteBuf payload) {
 		this.slot = payload.readVarInt();
-		this.item = payload.readItemStack();
+		this.item = ItemStack.OPTIONAL_STREAM_CODEC.decode(payload);
 	}
 	
 	public int getSlot() {
@@ -30,15 +32,14 @@ public class SetSlotC2SPacket implements MVPacket {
 		return item;
 	}
 	
-	@Override
-	public void write(PacketByteBuf payload) {
+	private void write(RegistryFriendlyByteBuf payload) {
 		payload.writeVarInt(slot);
-		payload.writeItemStack(item);
+		ItemStack.OPTIONAL_STREAM_CODEC.encode(payload, item);
 	}
 	
 	@Override
-	public Identifier getPacketId() {
-		return ID;
+	public Type<SetSlotC2SPacket> type() {
+		return TYPE;
 	}
 	
 }

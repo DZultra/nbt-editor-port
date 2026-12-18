@@ -6,8 +6,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-import org.lwjgl.glfw.GLFW;
-
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVTooltip;
@@ -16,14 +14,14 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.ConfigScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.InputOverlay;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.StringInput;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
 public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 	
@@ -34,8 +32,8 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 			DUPLICATE("nbteditor.configurable.list.duplicate", "nbteditor.configurable.list.duplicate.any_amount"),
 			REMOVE("nbteditor.configurable.list.remove");
 			
-			private final Text msg;
-			private final Text tooltip;
+			private final Component msg;
+			private final Component tooltip;
 			private ListContextMenuAction(String msg, String tooltip) {
 				this.msg = TextInst.translatable(msg);
 				this.tooltip = tooltip == null ? null : TextInst.translatable(tooltip);
@@ -45,14 +43,14 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 			}
 		}
 		
-		private static final int LIST_CONTEXT_MENU_HEIGHT = (MainUtil.client.textRenderer.fontHeight + 2) * 3 + 2;
+		private static final int LIST_CONTEXT_MENU_HEIGHT = (MainUtil.client.font.lineHeight + 2) * 3 + 2;
 		
 		private final ConfigList parent;
 		private final ConfigPath value;
 		private final boolean named;
 		private final boolean indexed;
 		private int index;
-		private Text indexText;
+		private Component indexText;
 		private int indexTextOffset;
 		
 		private boolean contextMenuOpen;
@@ -74,7 +72,7 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 			this.index = index;
 			if (indexed) {
 				this.indexText = TextInst.literal("(#" + (index + 1) + ") ");
-				this.indexTextOffset = named ? 0 : MainUtil.client.textRenderer.getWidth(this.indexText);
+				this.indexTextOffset = named ? 0 : MainUtil.client.font.width(this.indexText);
 				if (named)
 					((ConfigPathNamed) value).setNamePrefix(this.indexText);
 			} else {
@@ -98,23 +96,23 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 		}
 		
 		@Override
-		public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+		public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 			if (named)
 				value.render(matrices, mouseX, mouseY, delta);
 			else {
-				MVDrawableHelper.drawTextWithShadow(matrices, MainUtil.client.textRenderer, indexText, 0, (getSpacingHeight() - MainUtil.client.textRenderer.fontHeight) / 2, -1);
-				matrices.push();
+				MVDrawableHelper.drawTextWithShadow(matrices, MainUtil.client.font, indexText, 0, (getSpacingHeight() - MainUtil.client.font.lineHeight) / 2, -1);
+				matrices.pushPose();
 				matrices.translate(indexTextOffset, 0.0, 0.0);
 				value.render(matrices, mouseX - indexTextOffset, mouseY, delta);
-				matrices.pop();
+				matrices.popPose();
 			}
 		}
 		
-		public void renderContextMenu(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+		public void renderContextMenu(PoseStack matrices, int mouseX, int mouseY, float delta) {
 			if (!contextMenuOpen)
 				return;
 			
-			matrices.push();
+			matrices.pushPose();
 			matrices.translate(0.0, 0.0, 1.0);
 			
 			MVDrawableHelper.fill(matrices, contextMenuX - 1, contextMenuY - 1, contextMenuX + 51, contextMenuY + LIST_CONTEXT_MENU_HEIGHT + 1, -1);
@@ -123,19 +121,19 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 			int y = contextMenuY;
 			for (ListContextMenuAction action : ListContextMenuAction.values()) {
 				int color = -1;
-				if (xHover && mouseY >= y && mouseY <= y + MainUtil.client.textRenderer.fontHeight) {
+				if (xHover && mouseY >= y && mouseY <= y + MainUtil.client.font.lineHeight) {
 					color = 0xFF257789;
 					if (action.tooltip != null && !ConfigScreen.isKeybindsHidden())
 						new MVTooltip(action.tooltip).render(matrices, mouseX, mouseY);
 				}
-				Text msg = action.msg;
+				Component msg = action.msg;
 				if (action == ListContextMenuAction.REMOVE)
-					msg = TextInst.copy(msg).formatted(color == -1 ? Formatting.RED : Formatting.GOLD);
-				MVDrawableHelper.drawCenteredTextWithShadow(matrices, MainUtil.client.textRenderer, msg, contextMenuX + 25, y + 2, color);
-				y += MainUtil.client.textRenderer.fontHeight + 2;
+					msg = TextInst.copy(msg).formatted(color == -1 ? ChatFormatting.RED : ChatFormatting.GOLD);
+				MVDrawableHelper.drawCenteredTextWithShadow(matrices, MainUtil.client.font, msg, contextMenuX + 25, y + 2, color);
+				y += MainUtil.client.font.lineHeight + 2;
 			}
 			
-			matrices.pop();
+			matrices.popPose();
 		}
 		
 		@Override
@@ -175,7 +173,7 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 		
 		
 		@Override
-		public boolean mouseClicked(Click click, boolean handled) {
+		public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 			double mouseX = click.x();
 			double mouseY = click.y();
 			int button = click.button();
@@ -184,7 +182,7 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 					if (mouseX > contextMenuX && mouseX < contextMenuX + 50) {
 						int y = contextMenuY;
 						for (ListContextMenuAction action : ListContextMenuAction.values()) {
-							if (mouseY >= y && mouseY <= y + MainUtil.client.textRenderer.fontHeight) {
+							if (mouseY >= y && mouseY <= y + MainUtil.client.font.lineHeight) {
 								switch (action) {
 									case MOVE -> {
 										InputOverlay.show(
@@ -212,7 +210,6 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 												});
 									}
 									case DUPLICATE -> {
-										// 1.21.11: Screen.hasShiftDown() removed
 										if (MVMisc.hasShiftDown()) {
 											InputOverlay.show(
 													TextInst.translatable("nbteditor.configurable.list.duplicate"),
@@ -239,7 +236,7 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 								contextMenuOpen = false;
 								break;
 							}
-							y += MainUtil.client.textRenderer.fontHeight + 2;
+							y += MainUtil.client.font.lineHeight + 2;
 						}
 					}
 					return true;
@@ -249,7 +246,7 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 
 			int height = getSpacingHeight();
 			if (mouseX >= -PADDING * 2 && mouseX <= -PADDING && mouseY >= 0 && mouseY <= height) { // Click on the bar
-				if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+				if (button == InputConstants.MOUSE_BUTTON_LEFT) {
 					if (mouseY <= PADDING) { // Move up
 						if (index > 0) {
 							ConfigListEntry above = parent.getListEntry(index - 1);
@@ -278,7 +275,7 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 						contextMenuY = (int) mouseY;
 						return true;
 					}
-				} else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+				} else if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
 					contextMenuOpen = true;
 					contextMenuX = (int) mouseX;
 					contextMenuY = (int) mouseY;
@@ -286,19 +283,19 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 				}
 			}
 
-			return value.mouseClicked(new Click(mouseX - indexTextOffset, mouseY, click.buttonInfo()), handled);
+			return value.mouseClicked(new MouseButtonEvent(mouseX - indexTextOffset, mouseY, click.buttonInfo()), handled);
 		}
 		@Override
-		public boolean mouseReleased(Click click) {
-			return value.mouseReleased(new Click(click.x() - indexTextOffset, click.y(), click.buttonInfo()));
+		public boolean mouseReleased(MouseButtonEvent click) {
+			return value.mouseReleased(new MouseButtonEvent(click.x() - indexTextOffset, click.y(), click.buttonInfo()));
 		}
 		@Override
 		public void mouseMoved(double mouseX, double mouseY) {
 			value.mouseMoved(mouseX - indexTextOffset, mouseY);
 		}
 		@Override
-		public boolean mouseDragged(Click click, double deltaX, double deltaY) {
-			return value.mouseDragged(new Click(click.x() - indexTextOffset, click.y(), click.buttonInfo()), deltaX, deltaY);
+		public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
+			return value.mouseDragged(new MouseButtonEvent(click.x() - indexTextOffset, click.y(), click.buttonInfo()), deltaX, deltaY);
 		}
 		@Override
 		public boolean mouseScrolled(double mouseX, double mouseY, double xAmount, double yAmount) {
@@ -306,15 +303,15 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 		}
 
 		@Override
-		public boolean keyPressed(KeyInput input) {
+		public boolean keyPressed(KeyEvent input) {
 			return value.keyPressed(input);
 		}
 		@Override
-		public boolean keyReleased(KeyInput input) {
+		public boolean keyReleased(KeyEvent input) {
 			return value.keyReleased(input);
 		}
 		@Override
-		public boolean charTyped(CharInput input) {
+		public boolean charTyped(CharacterEvent input) {
 			return value.charTyped(input);
 		}
 		
@@ -327,7 +324,7 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 	
 	private final boolean indexed;
 	
-	public ConfigList(Text name, boolean indexed, ConfigPath defaultEntry) {
+	public ConfigList(Component name, boolean indexed, ConfigPath defaultEntry) {
 		super(name, name2 -> new ConfigList(name2, indexed, defaultEntry));
 		this.indexed = indexed;
 		
@@ -397,7 +394,7 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 	}
 	
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		super.render(matrices, mouseX, mouseY, delta);
 		
 		if (isValueValid()) {
@@ -408,13 +405,13 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 					MVDrawableHelper.fill(matrices, 0, yOffset, PADDING, yOffset + height, 0xFF000000);
 					MVDrawableHelper.fill(matrices, 0, yOffset + PADDING, PADDING, yOffset + height - PADDING, 0xFF257789);
 					
-					matrices.push();
+					matrices.pushPose();
 					matrices.translate(-PADDING / 2, -(yOffset + height / 2), 0.0);
 					matrices.scale(2, 2, 1);
 					matrices.translate(PADDING / 2 - 0.5, yOffset + height / 2, 0.0);
-					MVDrawableHelper.drawTextWithShadow(matrices, MainUtil.client.textRenderer, TextInst.of("⋮"), 0,
-							-MainUtil.client.textRenderer.fontHeight / 2, -1);
-					matrices.pop();
+					MVDrawableHelper.drawTextWithShadow(matrices, MainUtil.client.font, TextInst.of("⋮"), 0,
+							-MainUtil.client.font.lineHeight / 2, -1);
+					matrices.popPose();
 				}
 				yOffset += height + PADDING;
 			}
@@ -423,10 +420,10 @@ public class ConfigList extends ConfigGroupingVertical<Integer, ConfigList> {
 		int yOffset = getNameHeight();
 		for (ConfigPath path : paths.values()) {
 			if (path instanceof ConfigListEntry entry) {
-				matrices.push();
+				matrices.pushPose();
 				matrices.translate(PADDING * 2, yOffset, 0.0);
 				entry.renderContextMenu(matrices, mouseX - PADDING * 2, mouseY - yOffset, delta);
-				matrices.pop();
+				matrices.popPose();
 			}
 			yOffset += path.getSpacingHeight() + PADDING;
 		}

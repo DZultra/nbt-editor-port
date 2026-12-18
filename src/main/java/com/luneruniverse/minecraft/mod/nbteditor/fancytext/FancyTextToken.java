@@ -5,11 +5,10 @@ import java.util.List;
 import java.util.Optional;
 
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
-import com.luneruniverse.minecraft.mod.nbteditor.util.StyleUtil;
 import com.mojang.brigadier.StringReader;
 
-import net.minecraft.text.TextColor;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.TextColor;
 
 public record FancyTextToken(Type type, Optional<Object> content) {
 	
@@ -23,7 +22,7 @@ public record FancyTextToken(Type type, Optional<Object> content) {
 		 */
 		COLOR,
 		/**
-		 * content: {@link Formatting} <br>
+		 * content: {@link ChatFormatting} <br>
 		 * (May be formatting for color)
 		 */
 		FORMATTING,
@@ -81,7 +80,7 @@ public record FancyTextToken(Type type, Optional<Object> content) {
 					
 					char c2 = str.read();
 					boolean shadow = false;
-					if (c2 == '_' && str.canRead() && StyleUtil.SHADOW_COLOR_EXISTS) {
+					if (c2 == '_' && str.canRead()) {
 						shadow = true;
 						c2 = str.read();
 					}
@@ -116,14 +115,14 @@ public record FancyTextToken(Type type, Optional<Object> content) {
 							str.setCursor(startCursor);
 						}
 					} else {
-						Formatting formatting = Formatting.byCode(c2);
-						if (formatting == null || shadow && !formatting.isColor()) {
+						ChatFormatting formatting = ChatFormatting.getByCode(c2);
+						if (formatting == null || shadow && !MVMisc.isColor(formatting)) {
 							content.append(c);
 							str.setCursor(startCursor);
 						} else {
 							if (shadow) {
 									output.add(new FancyTextToken(Type.SHADOW_COLOR,
-											MVMisc.scaleRgb(formatting.getColorValue(), 0.25) | 0xFF000000));
+											MVMisc.scaleRgb(MVMisc.getColor(formatting), 0.25) | 0xFF000000));
 							} else
 								output.add(new FancyTextToken(Type.FORMATTING, formatting));
 						}

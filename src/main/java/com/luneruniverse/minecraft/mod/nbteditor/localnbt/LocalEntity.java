@@ -9,12 +9,9 @@ import java.util.concurrent.CompletableFuture;
 import com.luneruniverse.minecraft.mod.nbteditor.NBTEditorClient;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.IdentifierInst;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMatrix4f;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVQuaternionf;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVRegistry;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.EntityReference;
 import com.luneruniverse.minecraft.mod.nbteditor.packets.SummonEntityC2SPacket;
@@ -22,45 +19,43 @@ import com.luneruniverse.minecraft.mod.nbteditor.packets.ViewEntityS2CPacket;
 import com.luneruniverse.minecraft.mod.nbteditor.server.ServerMVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.ItemTagReferences;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.util.Uuids;
-import net.minecraft.client.render.DiffuseLighting;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.EntityRenderManager;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.datafixer.TypeReferences;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.item.SpawnEggItem;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.text.HoverEvent;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.datafix.fixes.References;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 public class LocalEntity implements LocalNBT {
 	
-	public static LocalEntity deserialize(NbtCompound nbt, int defaultDataVersion) {
-		NbtCompound tag = nbt.getCompoundOrEmpty("tag");
-		tag.putString("id", nbt.getString("id", ""));
-		tag = MainUtil.updateDynamic(TypeReferences.ENTITY, tag, nbt.get("DataVersion"), defaultDataVersion);
-		String id = tag.getString("id", "");
+	public static LocalEntity deserialize(CompoundTag nbt, int defaultDataVersion) {
+		CompoundTag tag = nbt.getCompoundOrEmpty("tag");
+		tag.putString("id", nbt.getStringOr("id", ""));
+		tag = MainUtil.updateDynamic(References.ENTITY, tag, nbt.get("DataVersion"), defaultDataVersion);
+		String id = tag.getStringOr("id", "");
 		tag.remove("id");
 		return new LocalEntity(MVRegistry.ENTITY_TYPE.get(IdentifierInst.of(id)), tag);
 	}
 	
 	private EntityType<?> entityType;
-	private NbtCompound nbt;
+	private CompoundTag nbt;
 	
 	private Entity cachedEntity;
-	private NbtCompound cachedNbt;
+	private CompoundTag cachedNbt;
 	
-	public LocalEntity(EntityType<?> entityType, NbtCompound nbt) {
+	public LocalEntity(EntityType<?> entityType, CompoundTag nbt) {
 		this.entityType = entityType;
 		this.nbt = nbt;
 	}
@@ -69,7 +64,8 @@ public class LocalEntity implements LocalNBT {
 		if (cachedEntity != null && cachedEntity.getType() == entityType && Objects.equals(cachedNbt, nbt))
 			return cachedEntity;
 		
-		cachedEntity = ServerMVMisc.createEntity(entityType, MainUtil.client.world);
+		cachedEntity = ServerMVMisc.createEntity(entityType, MainUtil.client.level);
+		cachedEntity.setId(-1); // Entities can't be rendered without an ID
 		NBTManagers.ENTITY.setNbt(cachedEntity, nbt);
 		
 		cachedNbt = nbt.copy();
@@ -83,19 +79,19 @@ public class LocalEntity implements LocalNBT {
 	}
 	
 	@Override
-	public Text getName() {
+	public Component getName() {
 		return MainUtil.getNbtNameSafely(nbt, "CustomName", () -> TextInst.of(getDefaultName()));
 	}
 	@Override
-	public void setName(Text name) {
+	public void setName(Component name) {
 		if (name == null)
 			getOrCreateNBT().remove("CustomName");
 		else
-			getOrCreateNBT().putString("CustomName", TextInst.toJsonString(name));
+			getOrCreateNBT().put("CustomName", TextInst.toNbtElement(name));
 	}
 	@Override
 	public String getDefaultName() {
-		return entityType.getName().getString();
+		return entityType.getDescription().getString();
 	}
 	
 	@Override
@@ -119,50 +115,21 @@ public class LocalEntity implements LocalNBT {
 	}
 	
 	@Override
-	public NbtCompound getNBT() {
+	public CompoundTag getNBT() {
 		return nbt;
 	}
 	@Override
-	public void setNBT(NbtCompound nbt) {
+	public void setNBT(CompoundTag nbt) {
 		this.nbt = nbt;
 	}
 	@Override
-	public NbtCompound getOrCreateNBT() {
+	public CompoundTag getOrCreateNBT() {
 		return nbt;
 	}
 	
 	@Override
-	public void renderIcon(MatrixStack matrices, int x, int y, float tickDelta) {
-		matrices.push();
-		matrices.translate(0.0, 8.0, 0.0);
-		
-		MatrixStack renderMatrices = Version.<MatrixStack>newSwitch()
-				.range("1.19.4", null, matrices)
-				.range(null, "1.19.3", MatrixStack::new)
-				.get();
-		
-		MVMatrix4f.ofScale(1, 1, -1).applyToPositionMatrix(matrices);
-		MVQuaternionf rotation = LocalNBT.makeRotatingIcon(renderMatrices, x, y, 0.75f, true);
-		rotation.conjugate();
-		if (Version.<Boolean>newSwitch()
-				.range("1.21.0", null, true)
-				.range(null, "1.20.6", false)
-				.get()) {
-			rotation.rotateY((float) Math.PI);
-		}
-		MVDrawableHelper.applyModelViewMatrix();
-		
-		// TODO: Entity rendering API changed significantly in 1.21.11 - needs reimplementation
-		// DiffuseLighting API changed
-		VertexConsumerProvider.Immediate provider = MVDrawableHelper.getVertexConsumerProvider();
-		EntityRenderManager dispatcher = MainUtil.client.getEntityRenderDispatcher();
-		// setRenderShadows and setRotation removed from EntityRenderManager in 1.21.11
-		// rotation.applyToEntityRenderManager(dispatcher);
-		MVMisc.renderEntity(dispatcher, getCachedEntity(), 0, 0, 0, 0, tickDelta, renderMatrices, provider, 0xF000F0);
-		provider.draw();
-		
-		matrices.pop();
-		MVDrawableHelper.applyModelViewMatrix();
+	public void renderIcon(PoseStack matrices, int x, int y, float tickDelta) {
+		MVDrawableHelper.drawEntity(matrices, getCachedEntity(), LocalNBT.getIconRotation(), x + 8, y + 16, 9, tickDelta);
 	}
 	
 	@Override
@@ -173,43 +140,43 @@ public class LocalEntity implements LocalNBT {
 				output = new ItemStack(spawnEggItem);
 		}
 		if (output == null) {
-			if (entityType == EntityType.ARMOR_STAND)
+			if (entityType == EntityTypes.ARMOR_STAND)
 				output = new ItemStack(Items.ARMOR_STAND);
 			else
 				output = new ItemStack(Items.PIG_SPAWN_EGG);
 		}
 		
-		NbtCompound nbt = this.nbt.copy();
+		CompoundTag nbt = this.nbt.copy();
 		nbt.putString("id", getId().toString());
 		ItemTagReferences.ENTITY_DATA.set(output, nbt);
 		
 		return Optional.of(output);
 	}
 	@Override
-	public NbtCompound serialize() {
-		NbtCompound output = new NbtCompound();
+	public CompoundTag serialize() {
+		CompoundTag output = new CompoundTag();
 		output.putString("id", getId().toString());
 		output.put("tag", nbt);
 		output.putString("type", "entity");
 		return output;
 	}
 	@Override
-	public Text toHoverableText() {
-		UUID uuid = nbt.getIntArray("UUID").map(Uuids::toUuid).orElse(UUID.nameUUIDFromBytes(new byte[] {0, 0, 0, 0}));
+	public Component toHoverableText() {
+		UUID uuid = nbt.getIntArray("UUID").map(UUIDUtil::uuidFromIntArray).orElse(UUID.nameUUIDFromBytes(new byte[] {0, 0, 0, 0}));
 		return TextInst.bracketed(getName()).styled(
-				style -> style.withHoverEvent(new HoverEvent.ShowEntity(new HoverEvent.EntityContent(
+				style -> style.withHoverEvent(new HoverEvent.ShowEntity(new HoverEvent.EntityTooltipInfo(
 						entityType, uuid, MainUtil.getNbtNameSafely(nbt, "CustomName", () -> null)))));
 	}
 	
-	public CompletableFuture<Optional<EntityReference>> summon(RegistryKey<World> world, Vec3d pos) {
+	public CompletableFuture<Optional<EntityReference>> summon(ResourceKey<Level> world, Vec3 pos) {
 		return NBTEditorClient.SERVER_CONN
 				.sendRequest(requestId -> new SummonEntityC2SPacket(requestId, world, pos, getId(), nbt), ViewEntityS2CPacket.class)
 				.thenApply(optional -> optional.filter(ViewEntityS2CPacket::foundEntity)
 						.map(packet -> {
 							EntityReference ref = new EntityReference(packet.getWorld(), packet.getUUID(),
 									MVRegistry.ENTITY_TYPE.get(packet.getId()), packet.getNbt());
-							MainUtil.client.player.sendMessage(TextInst.translatable("nbteditor.get.entity")
-									.append(ref.getLocalNBT().toHoverableText()), false);
+							MainUtil.client.player.sendSystemMessage(TextInst.translatable("nbteditor.get.entity")
+									.append(ref.getLocalNBT().toHoverableText()));
 							return ref;
 						}));
 	}

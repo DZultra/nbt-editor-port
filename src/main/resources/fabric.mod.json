@@ -7,12 +7,13 @@
   "description": "Lets you edit items, blocks, and entities ingame, store items in a client side chest, open containers in your inventory, and more!",
   "authors": [
     "mega12345mega",
-    "Nebulajinxed"
+    "Nebulajinxed",
+    "DZultra"
   ],
   "contact": {
     "homepage": "https://www.curseforge.com/minecraft/mc-mods/nbt-editor",
-    "issues": "https://github.com/mega12345mega/NBT-Editor/issues",
-    "sources": "https://github.com/mega12345mega/NBT-Editor"
+    "issues": "https://github.com/DZultra/nbt-editor-port/issues",
+    "sources": "https://github.com/DZultra/nbt-editor-port"
   },
 
   "license": "MIT",
@@ -33,20 +34,19 @@
   "mixins": [
     "nbteditor.mixins.json",
     "nbteditor_multiversion.mixins.json",
-    "nbteditor_multiversion_commandapi.mixins.json",
-    "nbteditor_multiversion_networkingapi.mixins.json"
+    "nbteditor_multiversion_commandapi.mixins.json"
   ],
   
   "accessWidener": "nbteditor.accesswidener",
 
   "depends": {
-    "fabricloader": ">=0.19.0",
-    "fabric": "*",
-    "minecraft": "1.21.11",
-    "java": ">=21"
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": ">=${fabric_api_version}",
+    "minecraft": "~26.4",
+    "java": ">=25"
   },
   "suggests": {
-    "nbt_ac": ">=1.1"
+    "nbtac": ">=2.1"
   },
   
   "custom": {
@@ -58,14 +58,12 @@
       }
     },
     "loom:injected_interfaces": {
-      "net/minecraft/class_4068": ["com/luneruniverse/minecraft/mod/nbteditor/multiversion/MVDrawableParent"],
-      "net/minecraft/class_437": ["com/luneruniverse/minecraft/mod/nbteditor/multiversion/MVScreenParent"],
-      "net/minecraft/class_342": ["com/luneruniverse/minecraft/mod/nbteditor/screens/InjectableTickable"],
-      "net/minecraft/class_364": ["com/luneruniverse/minecraft/mod/nbteditor/multiversion/MVElementParent"],
-      "net/minecraft/class_2945": ["com/luneruniverse/minecraft/mod/nbteditor/misc/ResetableDataTracker"],
-      "net/minecraft/class_2540": ["com/luneruniverse/minecraft/mod/nbteditor/multiversion/MVPacketByteBufParent"],
-      "net/minecraft/class_1799": ["com/luneruniverse/minecraft/mod/nbteditor/multiversion/nbt/IntegratedNBTManager", "com/luneruniverse/minecraft/mod/nbteditor/multiversion/nbt/MVItemStackParent"],
-      "net/minecraft/class_2813": ["com/luneruniverse/minecraft/mod/nbteditor/packets/ClickSlotC2SPacketParent"]
+      "net/minecraft/client/gui/components/Renderable": ["com/luneruniverse/minecraft/mod/nbteditor/multiversion/MVDrawableParent"],
+      "net/minecraft/client/gui/screens/Screen": ["com/luneruniverse/minecraft/mod/nbteditor/multiversion/MVScreenParent"],
+      "net/minecraft/client/gui/components/EditBox": ["com/luneruniverse/minecraft/mod/nbteditor/screens/InjectableTickable", "com/luneruniverse/minecraft/mod/nbteditor/multiversion/MVEditBoxParent"],
+      "net/minecraft/client/gui/components/events/GuiEventListener": ["com/luneruniverse/minecraft/mod/nbteditor/multiversion/MVElementParent"],
+      "net/minecraft/network/syncher/SynchedEntityData": ["com/luneruniverse/minecraft/mod/nbteditor/misc/ResetableDataTracker"],
+      "net/minecraft/world/item/ItemStack": ["com/luneruniverse/minecraft/mod/nbteditor/multiversion/nbt/IntegratedNBTManager", "com/luneruniverse/minecraft/mod/nbteditor/multiversion/nbt/MVItemStackParent"]
     }
   }
 }

@@ -5,22 +5,21 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVComponentType;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.containers.ClientHandledScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.containers.ClientScreenHandler;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.InputOverlay;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.StringInput;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.ItemTagReferences;
+import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.specific.data.HideFlag;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 
-import net.minecraft.inventory.Inventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.util.Unit;
+import net.minecraft.world.Container;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
 import tsp.headdb.ported.Category;
 import tsp.headdb.ported.Head;
 import tsp.headdb.ported.HeadAPI;
@@ -35,7 +34,7 @@ public class InventoryUtils {
     public static int getUILocation(String category, int slot) {
         // Try to use the cached value first.
         if (uiLocation.containsKey(category)) return uiLocation.get(category);
-        
+
         // No valid value in the config file, return the given default.
         uiLocation.put(category, slot);
         return slot;
@@ -44,7 +43,7 @@ public class InventoryUtils {
     public static ItemStack getUIItem(String category, ItemStack item) {
         // Try to use the cached item first.
         if (uiItem.containsKey(category)) return uiItem.get(category);
-        
+
         // No valid head or item in the config file, return the given default.
         uiItem.put(category, item);
         return item;
@@ -130,7 +129,7 @@ public class InventoryUtils {
 
         pane.open();
     }
-    
+
     private static Button genButton(Head head) {
     	return new Button(head.getItemStack(), e -> {
             if (e.getClickType() == ClickTypeMod.LEFT_SHIFT)
@@ -146,18 +145,18 @@ public class InventoryUtils {
     	ClientHandledScreen screen = new ClientHandledScreen(new ClientScreenHandler(6),
     			TextInst.of(Utils.colorize("&c&lHeadDB &8(" + HeadAPI.getHeads().size() + ")"))) {
     		@Override
-    		protected void onMouseClick(Slot slot, int slotId, int button, SlotActionType actionType) {
+    		protected void slotClicked(Slot slot, int slotId, int button, ContainerInput actionType) {
     			if (slot == null)
     				return;
-    			slotId = slot.id;
+    			slotId = slot.index;
     			
-    			Inventory inventory = this.handler.getInventory();
+    			Container inventory = this.menu.getContainer();
     			
                 if (inventory != null) {
-                    ItemStack item = slot.getStack();
+                    ItemStack item = slot.getItem();
 
                     if (item != null && !item.isEmpty()) {
-                        String name = MainUtil.stripColor(item.getName().getString().toLowerCase());
+                        String name = MainUtil.stripColor(item.getHoverName().getString().toLowerCase());
                         if (name.equalsIgnoreCase("favorites")) {
                             InventoryUtils.openFavoritesMenu();
                             return;
@@ -183,22 +182,22 @@ public class InventoryUtils {
                 }
     		}
     		@Override
-    		public void close() {
-    			MainUtil.client.player.closeHandledScreen();
+    		public void onClose() {
+    			MainUtil.client.player.closeContainer();
     		}
     	};
-        Inventory inventory = screen.getScreenHandler().getInventory();
+        Container inventory = screen.getMenu().getContainer();
 
         for (Category category : Category.getValues()) {
             ItemStack item = getUIItem(category.getName(), category.getItem());
             item.manager$setCustomName(TextInst.of(Utils.colorize(category.getColor() + "&l" + category.getTranslatedName().toUpperCase())));
             ItemTagReferences.LORE.set(item, List.of(TextInst.of(
             		Utils.colorize("&e" + TextInst.translatable("nbteditor.hdb.head_count", HeadAPI.getHeads(category).size()).getString()))));
-            inventory.setStack(getUILocation(category.getName(), category.getLocation()), item);
+            inventory.setItem(getUILocation(category.getName(), category.getLocation()), item);
         }
 
         if (true) {
-            inventory.setStack(getUILocation("favorites", 39), buildButton(
+            inventory.setItem(getUILocation("favorites", 39), buildButton(
                 getUIItem("favorites", new ItemStack(Items.BOOK)),
                 "&eFavorites",
                 "",
@@ -207,7 +206,7 @@ public class InventoryUtils {
         }
 
         if (true) {
-            inventory.setStack(getUILocation("search", 40), buildButton(
+            inventory.setItem(getUILocation("search", 40), buildButton(
                 getUIItem("search", new ItemStack(Items.DARK_OAK_SIGN)),
                 "&9Search",
                 "",
@@ -216,7 +215,7 @@ public class InventoryUtils {
         }
 
         if (true) {
-            inventory.setStack(getUILocation("local", 41), buildButton(
+            inventory.setItem(getUILocation("local", 41), buildButton(
                 getUIItem("local", new ItemStack(Items.COMPASS)),
                 "&aLocal",
                 "",
@@ -225,23 +224,22 @@ public class InventoryUtils {
         }
 
         fill(inventory);
-        MainUtil.client.setScreen(screen);
+        MainUtil.client.gui.setScreen(screen);
     }
 
-    public static void fill(Inventory inv) {
-        ItemStack item = getUIItem("fill", new ItemStack(Items.BLACK_STAINED_GLASS_PANE));
+    public static void fill(Container inv) {
+        ItemStack item = getUIItem("fill", new ItemStack(Items.STAINED_GLASS_PANE.black()));
         // Do not bother filling the inventory if item to fill it with is AIR.
         if (item == null || item.isEmpty()) return;
-        
-        if (NBTManagers.COMPONENTS_EXIST)
-        	item.set(MVComponentType.HIDE_TOOLTIP, Unit.INSTANCE);
+
+        HideFlag.TOOLTIP.set(item, true);
 
         // Fill any non-empty inventory slots with the given item.
-        int size = inv.size();
+        int size = inv.getContainerSize();
         for (int i = 0; i < size; i++) {
-            ItemStack slotItem = inv.getStack(i);
+            ItemStack slotItem = inv.getItem(i);
             if (slotItem == null || slotItem.isEmpty()) {
-                inv.setStack(i, item);
+                inv.setItem(i, item);
             }
         }
     }
@@ -251,8 +249,8 @@ public class InventoryUtils {
         ItemTagReferences.LORE.set(item, Arrays.stream(lore).map(Utils::colorize).map(TextInst::of).toList());
         return item;
     }
-    
-    
+
+
     public static void purchaseHead(Head head, int amount, String category, String description) {
         ItemStack item = head.getItemStack();
         item.setCount(amount);

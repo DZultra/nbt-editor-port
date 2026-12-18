@@ -13,13 +13,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import org.lwjgl.glfw.GLFW;
-
 import com.luneruniverse.minecraft.mod.nbteditor.NBTEditor;
 import com.luneruniverse.minecraft.mod.nbteditor.integrations.NBTAutocompleteIntegration;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalItem;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalNBT;
-import com.luneruniverse.minecraft.mod.nbteditor.misc.MixinLink;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.IdentifierInst;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVElement;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
@@ -38,24 +35,27 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.StringInput;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.SuggestingTextFieldWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 import com.luneruniverse.minecraft.mod.nbteditor.util.NbtFormatter;
+import com.luneruniverse.minecraft.mod.nbteditor.util.SnbtUtil;
+import com.luneruniverse.minecraft.mod.nbteditor.util.TextUtil;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.InvalidIdentifierException;
+import net.minecraft.IdentifierException;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
 
 public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	
 	private static String copiedKey;
-	private static NbtElement copiedValue;
+	private static Tag copiedValue;
 	
-	private final NBTFolder<NbtCompound> baseFolder;
+	private final NBTFolder<CompoundTag> baseFolder;
 	
 	private NamedTextFieldWidget type;
 	private NamedTextFieldWidget count;
@@ -82,19 +82,19 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 				return String.join("/", this);
 			}
 		};
-		baseFolder = NBTFolder.get(NbtCompound.class, localNBT::getOrCreateNBT, localNBT::setNBT);
+		baseFolder = NBTFolder.get(CompoundTag.class, localNBT::getOrCreateNBT, localNBT::setNBT);
 	}
 	
 	@Override
 	protected void initEditor() {
 		if (realPath.isEmpty() && baseFolder.hasEmptyKey()) {
-			client.setScreen(new FancyConfirmScreen(value -> {
+			minecraft.gui.setScreen(new FancyConfirmScreen(value -> {
 				if (value) {
 					baseFolder.removeKey("");
 					save();
-					client.setScreen(this);
+					minecraft.gui.setScreen(this);
 				} else
-					close();
+					onClose();
 			}, TextInst.translatable("nbteditor.nbt.empty_key.title"), TextInst.translatable("nbteditor.nbt.empty_key.desc"),
 					TextInst.translatable("nbteditor.nbt.empty_key.yes"), TextInst.translatable("nbteditor.nbt.empty_key.no"))
 					.setParent(null));
@@ -103,9 +103,8 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 		}
 		
 		
-		MVMisc.setKeyboardRepeatEvents(true);
 		
-		name.setChangedListener(str -> {
+		name.setResponder(str -> {
 			if (str.equals(localNBT.getDefaultName()))
 				localNBT.setName(null);
 			else
@@ -114,22 +113,22 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 			genEditor();
 		});
 		
-		addDrawableChild(MVMisc.newButton(16, height - 16 * 2, 20, 20, TextInst.translatable("nbteditor.nbt.add"), btn -> {
+		addRenderableWidget(MVMisc.newButton(16, height - 16 * 2, 20, 20, TextInst.translatable("nbteditor.nbt.add"), btn -> {
 			add();
 		}));
-		addDrawableChild(MVMisc.newButton(16 + 16 + 8, height - 16 * 2, 20, 20, TextInst.translatable("nbteditor.nbt.remove"), btn -> {
+		addRenderableWidget(MVMisc.newButton(16 + 16 + 8, height - 16 * 2, 20, 20, TextInst.translatable("nbteditor.nbt.remove"), btn -> {
 			remove();
 		}));
-		addDrawableChild(MVMisc.newButton(16 + (16 + 8) * 2, height - 16 * 2, 48, 20, TextInst.translatable("nbteditor.nbt.copy"), btn -> {
+		addRenderableWidget(MVMisc.newButton(16 + (16 + 8) * 2, height - 16 * 2, 48, 20, TextInst.translatable("nbteditor.nbt.copy"), btn -> {
 			copy();
 		}));
-		addDrawableChild(MVMisc.newButton(16 + (16 + 8) * 2 + (48 + 4), height - 16 * 2, 48, 20, TextInst.translatable("nbteditor.nbt.cut"), btn -> {
+		addRenderableWidget(MVMisc.newButton(16 + (16 + 8) * 2 + (48 + 4), height - 16 * 2, 48, 20, TextInst.translatable("nbteditor.nbt.cut"), btn -> {
 			cut();
 		}));
-		addDrawableChild(MVMisc.newButton(16 + (16 + 8) * 2 + (48 + 4) * 2, height - 16 * 2, 48, 20, TextInst.translatable("nbteditor.nbt.paste"), btn -> {
+		addRenderableWidget(MVMisc.newButton(16 + (16 + 8) * 2 + (48 + 4) * 2, height - 16 * 2, 48, 20, TextInst.translatable("nbteditor.nbt.paste"), btn -> {
 			paste();
 		}));
-		addDrawableChild(MVMisc.newButton(16 + (16 + 8) * 2 + (48 + 4) * 3, height - 16 * 2, 48, 20, TextInst.translatable("nbteditor.nbt.rename"), btn -> {
+		addRenderableWidget(MVMisc.newButton(16 + (16 + 8) * 2 + (48 + 4) * 3, height - 16 * 2, 48, 20, TextInst.translatable("nbteditor.nbt.rename"), btn -> {
 			rename();
 		}));
 		
@@ -138,15 +137,15 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 		Set<Identifier> allTypes = localNBT.getIdOptions();
 		type = new NamedTextFieldWidget(16 + (32 + 8) * 2, 16 + 8 + 32, 208, 16).name(TextInst.translatable("nbteditor.nbt.identifier"));
 		type.setMaxLength(Integer.MAX_VALUE);
-		type.setText(localNBT.getId().toString());
+		type.setValue(localNBT.getId().toString());
 		if (allTypes == null)
 			type.setEditable(false);
 		else {
-			type.setChangedListener(str -> {
+			type.setResponder(str -> {
 				Identifier id;
 				try {
 					id = IdentifierInst.of(str);
-				} catch (InvalidIdentifierException e) {
+				} catch (IdentifierException e) {
 					return;
 				}
 				if (!allTypes.contains(id))
@@ -156,35 +155,35 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 				
 				localNBT.setId(id);
 				if (localNBT instanceof LocalItem item && item.getCount() == 0)
-					item.setCount(count.getText().isEmpty() || count.getText().equals("+") ? 1 : Integer.parseInt(count.getText()));
+					item.setCount(count.getValue().isEmpty() || count.getValue().equals("+") ? 1 : Integer.parseInt(count.getValue()));
 				
 				genEditor();
 			});
 		}
-		addDrawableChild(type);
+		addRenderableWidget(type);
 		
 		count = new NamedTextFieldWidget(16, 16 + 8 + 32, 72, 16).name(TextInst.translatable("nbteditor.nbt.count"));
 		count.setMaxLength(Integer.MAX_VALUE);
 		if (localNBT instanceof LocalItem item) {
-			count.setText((ConfigScreen.isAirEditable() ? Math.max(1, item.getCount()) : item.getCount()) + "");
-			count.setChangedListener(str -> {
+			count.setValue((ConfigScreen.isAirEditable() ? Math.max(1, item.getCount()) : item.getCount()) + "");
+			count.setResponder(str -> {
 				if (str.isEmpty() || str.equals("+"))
 					return;
 				
 				item.setCount(Integer.parseInt(str));
 				checkSave();
 			});
-			count.setTextPredicate(MainUtil.intPredicate(1, Integer.MAX_VALUE, true));
+			count.setFilter(MainUtil.intPredicate(1, Integer.MAX_VALUE, true));
 		} else {
-			count.setText("1");
+			count.setValue("1");
 			count.setEditable(false);
 		}
-		addDrawableChild(count);
+		addRenderableWidget(count);
 		
 		path = new NamedTextFieldWidget(16, 16 + 8 + 32 + 16 + 8, 288, 16).name(TextInst.translatable("nbteditor.nbt.path"));
 		path.setMaxLength(Integer.MAX_VALUE);
-		path.setText(realPath.toString());
-		path.setChangedListener(str -> {
+		path.setValue(realPath.toString());
+		path.setResponder(str -> {
 			String[] parts = str.split("/");
 			NBTFolder<?> folder = this.baseFolder;
 			for (String part : parts) {
@@ -196,16 +195,17 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 			realPath.addAll(Arrays.asList(parts));
 			genEditor();
 		});
-		addDrawableChild(path);
+		addRenderableWidget(path);
 		
 		value = new SuggestingTextFieldWidget(this, 16, 16 + 8 + 32 + (16 + 8) * 2, 288, 16).name(TextInst.translatable("nbteditor.nbt.value"));
-		// setRenderTextProvider removed in 1.21.11
+		value.addFormatter((str, index) -> TextUtil.substring(
+				NbtFormatter.FORMATTER.formatSafely(value.getValue()).text(), index, index + str.length()).getVisualOrderText());
 		value.setMaxLength(Integer.MAX_VALUE);
-		value.setText("");
+		value.setValue("");
 		value.setEditable(false);
-		value.setChangedListener(str -> {
+		value.setResponder(str -> {
 			if (selectedValue != null) {
-				selectedValue.setUnsafe(!NbtFormatter.FORMATTER.formatSafely(value.getText()).isSuccess());
+				selectedValue.setUnsafe(!NbtFormatter.FORMATTER.formatSafely(value.getValue()).isSuccess());
 				if (selectedValue.isUnsafe())
 					return;
 				selectedValue.valueChanged(str, nbt -> {
@@ -226,20 +226,20 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 				.filter(ac -> selectedValue != null)
 				.map(ac -> ac.getSuggestions(localNBT, realPath, selectedValue.getKey(), str, cursor))
 				.orElseGet(() -> new SuggestionsBuilder("", 0).buildFuture()));
-		addDrawableChild(value);
+		addRenderableWidget(value);
 		
-		addDrawableChild(MVMisc.newButton(16 + 288 + 10, 16 + 8 + 32 + (16 + 8) * 2 - 2, 75, 20, TextInst.translatable("nbteditor.nbt.value_expand"), btn -> {
+		addRenderableWidget(MVMisc.newButton(16 + 288 + 10, 16 + 8 + 32 + (16 + 8) * 2 - 2, 75, 20, TextInst.translatable("nbteditor.nbt.value_expand"), btn -> {
 			if (selectedValue == null) {
-				client.setScreen(new TextAreaScreen(this, currentFolder.getNBT().toString(), NbtFormatter.FORMATTER, false, str -> {
+				minecraft.gui.setScreen(new TextAreaScreen(this, currentFolder.getNBT().toString(), NbtFormatter.FORMATTER, false, str -> {
 					try {
-						NbtElement nbt = MixinLink.parseSpecialElement(new StringReader(str));
+						Tag nbt = SnbtUtil.parse(new StringReader(str));
 						if (realPath.isEmpty()) {
-							if (!(nbt instanceof NbtCompound)) {
-								NbtCompound temp = new NbtCompound();
+							if (!(nbt instanceof CompoundTag)) {
+								CompoundTag temp = new CompoundTag();
 								temp.put("value", nbt);
 								nbt = temp;
 							}
-							baseFolder.setNBT((NbtCompound) nbt);
+							baseFolder.setNBT((CompoundTag) nbt);
 						} else {
 							String lastPathPart = realPath.remove(realPath.size() - 1);
 							genEditor();
@@ -253,8 +253,8 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 						.map(ac -> ac.getSuggestions(localNBT, realPath, null, str, cursor))
 						.orElseGet(() -> new SuggestionsBuilder("", 0).buildFuture())));
 			} else
-				client.setScreen(new TextAreaScreen(this, selectedValue.getValueText(json), NbtFormatter.FORMATTER,
-						false, str -> value.setText(str)).suggest((str, cursor) -> NBTAutocompleteIntegration.INSTANCE
+				minecraft.gui.setScreen(new TextAreaScreen(this, selectedValue.getValueText(json), NbtFormatter.FORMATTER,
+						false, str -> value.setValue(str)).suggest((str, cursor) -> NBTAutocompleteIntegration.INSTANCE
 								.map(ac -> ac.getSuggestions(localNBT, realPath, selectedValue.getKey(), str, cursor))
 								.orElseGet(() -> new SuggestionsBuilder("", 0).buildFuture())));
 		}));
@@ -263,21 +263,21 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 		editor = new List2D(16, editorY, width - 16 * 2, height - editorY - 16 * 2 - 8, 4, 32, 32, 8)
 				.setFinalEventHandler(new MVElement() {
 					@Override
-					public boolean mouseClicked(Click click, boolean handled) {
+					public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 						selectedValue = null;
-						value.setText("");
+						value.setValue("");
 						value.setEditable(false);
 						return true;
 					}
 				});
 		genEditor();
-		addSelectableChild(editor);
+		addWidget(editor);
 	}
 	private void genEditor() {
 		checkSave();
 		
 		selectedValue = null;
-		value.setText("");
+		value.setValue("");
 		value.setEditable(false);
 		
 		updateName();
@@ -330,7 +330,7 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	}
 	private void updateName() {
 		String newName = localNBT.getName().getString();
-		if (!name.text.equals(newName))
+		if (!name.value.equals(newName))
 			MainUtil.setTextFieldValueSilently(name, newName, false);
 	}
 	@Override
@@ -345,44 +345,38 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 			else
 				realPath.add(key.getKey());
 			selectedValue = null;
-			value.setText("");
+			value.setValue("");
 			value.setEditable(false);
 			MainUtil.setTextFieldValueSilently(path, realPath.toString(), true);
 			genEditor();
 		} else {
 			selectedValue = key;
-			value.setText(key.getValueText(json));
+			value.setValue(key.getValueText(json));
 			value.setEditable(true);
 		}
 	}
 	
 	@Override
-	protected void preRenderEditor(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	protected void preRenderEditor(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		MVTooltip.setOneTooltip(true, false);
 		editor.render(matrices, mouseX, mouseY, delta); // So the tab completion renders on top correctly
 		MVTooltip.renderOneTooltip(matrices, mouseX, mouseY);
 	}
 	@Override
-	protected void renderEditor(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	protected void renderEditor(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		if (NBTAutocompleteIntegration.INSTANCE.isEmpty())
 			renderTip(matrices, "nbteditor.nbt_ac.tip");
-		// Render deferred suggestions on top of everything else (for 1.21.11+)
 		SuggestingTextFieldWidget.renderDeferredSuggestions();
-	}
-	
-	@Override
-	public void removed() {
-		MVMisc.setKeyboardRepeatEvents(false);
 	}
 	
 	@Override
 	protected boolean save() {
 		if (localNBT.isEmpty() && localNBT.getNBT() != null && !localNBT.getNBT().isEmpty()) {
-			MainUtil.client.setScreen(new FancyConfirmScreen(value -> {
+			MainUtil.client.gui.setScreen(new FancyConfirmScreen(value -> {
 				if (value)
 					super.save();
 				
-				MainUtil.client.setScreen(this);
+				MainUtil.client.gui.setScreen(this);
 			}, TextInst.translatable("nbteditor.nbt.saving_air.title"), TextInst.translatable("nbteditor.nbt.saving_air.desc"),
 					TextInst.translatable("nbteditor.nbt.saving_air.yes"), TextInst.translatable("nbteditor.nbt.saving_air.no"))
 					.setParent(this));
@@ -393,11 +387,11 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 			List<NBTValue> elements = baseFolder.getEntries(this);
 			elements.forEach(element -> element.updateInvalidComponent(localNBT, null));
 			if (elements.stream().anyMatch(NBTValue::isInvalidComponent)) {
-				MainUtil.client.setScreen(new FancyConfirmScreen(value -> {
+				MainUtil.client.gui.setScreen(new FancyConfirmScreen(value -> {
 					if (value)
 						super.save();
 					
-					MainUtil.client.setScreen(this);
+					MainUtil.client.gui.setScreen(this);
 				}, TextInst.translatable("nbteditor.nbt.saving_invalid_components.title"), TextInst.translatable("nbteditor.nbt.saving_invalid_components.desc"),
 						TextInst.translatable("nbteditor.nbt.saving_invalid_components.yes"), TextInst.translatable("nbteditor.nbt.saving_invalid_components.no"))
 						.setParent(this));
@@ -409,43 +403,43 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	}
 	
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		if (getOverlay() != null)
 			return super.keyPressed(input);
 
 		int keyCode = input.key();
 
-		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-			close();
+		if (keyCode == InputConstants.KEY_ESCAPE) {
+			onClose();
 			return true;
 		}
 
-		return !type.keyPressed(input) && !type.isActive() &&
-				!count.keyPressed(input) && !count.isActive() &&
-				!path.keyPressed(input) && !path.isActive() &&
-				!value.keyPressed(input) && !value.isActive()
+		return !type.keyPressed(input) && !type.canConsumeInput() &&
+				!count.keyPressed(input) && !count.canConsumeInput() &&
+				!path.keyPressed(input) && !path.canConsumeInput() &&
+				!value.keyPressed(input) && !value.canConsumeInput()
 				? keyPressed2(input) : true;
 	}
-	private boolean keyPressed2(KeyInput input) {
+	private boolean keyPressed2(KeyEvent input) {
 		int keyCode = input.key();
 		int modifiers = input.modifiers();
 
-		if (keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE)
+		if (keyCode == InputConstants.KEY_DELETE || keyCode == InputConstants.KEY_BACKSPACE)
 			remove();
-		else if (keyCode == GLFW.GLFW_KEY_ENTER) {
+		else if (keyCode == InputConstants.KEY_RETURN) {
 			if (!realPath.isEmpty())
 				selectNbt(null, true);
 		}
-		if ((modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
-			if (keyCode == GLFW.GLFW_KEY_C)
+		if ((modifiers & InputConstants.MOD_CONTROL) != 0) {
+			if (keyCode == InputConstants.KEY_C)
 				copy();
-			else if (keyCode == GLFW.GLFW_KEY_X)
+			else if (keyCode == InputConstants.KEY_X)
 				cut();
-			else if (keyCode == GLFW.GLFW_KEY_V)
+			else if (keyCode == InputConstants.KEY_V)
 				paste();
-			else if (keyCode == GLFW.GLFW_KEY_R)
+			else if (keyCode == InputConstants.KEY_R)
 				rename();
-			else if (keyCode == GLFW.GLFW_KEY_N)
+			else if (keyCode == InputConstants.KEY_N)
 				add();
 		}
 
@@ -460,15 +454,15 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	}
 	
 	@Override
-	public void onFilesDropped(List<Path> paths) {
-		if (!(currentFolder.getNBT() instanceof NbtCompound))
+	public void onFilesDrop(List<Path> paths) {
+		if (!(currentFolder.getNBT() instanceof CompoundTag))
 			return;
 		for (Path path : paths) {
 			File file = path.toFile();
 			if (file.isFile() && file.getName().endsWith(".nbt")) {
 				try (FileInputStream in = new FileInputStream(file)) {
-					NbtCompound nbt = MainUtil.readNBT(in);
-					for (String key : nbt.getKeys())
+					CompoundTag nbt = MainUtil.readNBT(in);
+					for (String key : nbt.keySet())
 						currentFolder.setValue(key, nbt.get(key));
 					genEditor();
 				} catch (Exception e) {
@@ -480,7 +474,7 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	
 	
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return true;
 	}
 	
@@ -524,7 +518,7 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	private void rename() {
 		if (selectedValue != null) {
 			String selectedKey = selectedValue.getKey();
-			NbtElement selectedValue = currentFolder.getValue(selectedKey);
+			Tag selectedValue = currentFolder.getValue(selectedKey);
 			
 			getKey(selectedKey, key -> promptForDuplicateKey(key, key2 -> {
 				currentFolder.removeKey(selectedKey);
@@ -559,11 +553,11 @@ public class NBTEditorScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 			return;
 		}
 		
-		client.setScreen(new FancyConfirmScreen(value -> {
+		minecraft.gui.setScreen(new FancyConfirmScreen(value -> {
 			if (value)
 				keyConsumer.accept(key);
 			
-			client.setScreen(this);
+			minecraft.gui.setScreen(this);
 		}, TextInst.translatable("nbteditor.nbt.overwrite.title"), TextInst.translatable("nbteditor.nbt.overwrite.desc"),
 				TextInst.translatable("nbteditor.nbt.overwrite.yes"), TextInst.translatable("nbteditor.nbt.overwrite.no")));
 	}

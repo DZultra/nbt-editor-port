@@ -2,7 +2,7 @@ package com.luneruniverse.minecraft.mod.nbteditor.containers;
 
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalBlock;
 
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.ItemStack;
 
 public interface BlockContainerIO {
 	public static BlockContainerIO forNBTIO(NonItemNBTContainerIO io) {

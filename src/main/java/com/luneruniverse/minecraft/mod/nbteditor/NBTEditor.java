@@ -4,8 +4,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.DynamicRegistryManagerHolder;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.networking.MVNetworking;
 import com.luneruniverse.minecraft.mod.nbteditor.packets.ContainerScreenS2CPacket;
 import com.luneruniverse.minecraft.mod.nbteditor.packets.GetBlockC2SPacket;
 import com.luneruniverse.minecraft.mod.nbteditor.packets.GetEntityC2SPacket;
@@ -23,34 +21,43 @@ import com.luneruniverse.minecraft.mod.nbteditor.server.NBTEditorServer;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 
 public class NBTEditor implements ModInitializer {
 	
 	public static final Logger LOGGER = LogManager.getLogger("nbteditor");
 	public static NBTEditorServer SERVER;
 	
+	// FriendlyByteBuf#readNbt doesn't accept more than this
+	private static final int MAX_NBT_PACKET_SIZE = 2 * 1024 * 1024;
+	
 	@Override
 	public void onInitialize() {
-		MVNetworking.registerPacket(ContainerScreenS2CPacket.ID, ContainerScreenS2CPacket::new);
-		MVNetworking.registerPacket(GetBlockC2SPacket.ID, GetBlockC2SPacket::new);
-		MVNetworking.registerPacket(GetEntityC2SPacket.ID, GetEntityC2SPacket::new);
-		MVNetworking.registerPacket(GetLecternBlockC2SPacket.ID, GetLecternBlockC2SPacket::new);
-		MVNetworking.registerPacket(OpenEnderChestC2SPacket.ID, OpenEnderChestC2SPacket::new);
-		MVNetworking.registerPacket(ProtocolVersionS2CPacket.ID, ProtocolVersionS2CPacket::new);
-		MVNetworking.registerPacket(SetBlockC2SPacket.ID, SetBlockC2SPacket::new);
-		MVNetworking.registerPacket(SetCursorC2SPacket.ID, SetCursorC2SPacket::new);
-		MVNetworking.registerPacket(SetEntityC2SPacket.ID, SetEntityC2SPacket::new);
-		MVNetworking.registerPacket(SetSlotC2SPacket.ID, SetSlotC2SPacket::new);
-		MVNetworking.registerPacket(SummonEntityC2SPacket.ID, SummonEntityC2SPacket::new);
-		MVNetworking.registerPacket(ViewBlockS2CPacket.ID, ViewBlockS2CPacket::new);
-		MVNetworking.registerPacket(ViewEntityS2CPacket.ID, ViewEntityS2CPacket::new);
+		registerPackets();
 		
 		SERVER = new NBTEditorServer();
 		
-		Version.newSwitch()
-				.range("1.20.5", null, () -> ServerLifecycleEvents.SERVER_STARTING.register(DynamicRegistryManagerHolder::setServerManager))
-				.range(null, "1.20.4", () -> {})
-				.run();
+		ServerLifecycleEvents.SERVER_STARTING.register(DynamicRegistryManagerHolder::setServerManager);
+	}
+	
+	private static void registerPackets() {
+		PayloadTypeRegistry<RegistryFriendlyByteBuf> clientbound = PayloadTypeRegistry.clientboundPlay();
+		clientbound.register(ContainerScreenS2CPacket.TYPE, ContainerScreenS2CPacket.CODEC);
+		clientbound.register(ProtocolVersionS2CPacket.TYPE, ProtocolVersionS2CPacket.CODEC);
+		clientbound.registerLarge(ViewBlockS2CPacket.TYPE, ViewBlockS2CPacket.CODEC, MAX_NBT_PACKET_SIZE);
+		clientbound.registerLarge(ViewEntityS2CPacket.TYPE, ViewEntityS2CPacket.CODEC, MAX_NBT_PACKET_SIZE);
+		
+		PayloadTypeRegistry<RegistryFriendlyByteBuf> serverbound = PayloadTypeRegistry.serverboundPlay();
+		serverbound.register(GetBlockC2SPacket.TYPE, GetBlockC2SPacket.CODEC);
+		serverbound.register(GetEntityC2SPacket.TYPE, GetEntityC2SPacket.CODEC);
+		serverbound.register(GetLecternBlockC2SPacket.TYPE, GetLecternBlockC2SPacket.CODEC);
+		serverbound.register(OpenEnderChestC2SPacket.TYPE, OpenEnderChestC2SPacket.CODEC);
+		serverbound.registerLarge(SetBlockC2SPacket.TYPE, SetBlockC2SPacket.CODEC, MAX_NBT_PACKET_SIZE);
+		serverbound.registerLarge(SetCursorC2SPacket.TYPE, SetCursorC2SPacket.CODEC, MAX_NBT_PACKET_SIZE);
+		serverbound.registerLarge(SetEntityC2SPacket.TYPE, SetEntityC2SPacket.CODEC, MAX_NBT_PACKET_SIZE);
+		serverbound.registerLarge(SetSlotC2SPacket.TYPE, SetSlotC2SPacket.CODEC, MAX_NBT_PACKET_SIZE);
+		serverbound.registerLarge(SummonEntityC2SPacket.TYPE, SummonEntityC2SPacket.CODEC, MAX_NBT_PACKET_SIZE);
 	}
 	
 }

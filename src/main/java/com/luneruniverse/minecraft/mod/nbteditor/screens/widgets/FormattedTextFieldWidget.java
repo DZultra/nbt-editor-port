@@ -9,11 +9,8 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
-import org.lwjgl.glfw.GLFW;
-
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.EditableText;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.IdentifierInst;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
@@ -26,20 +23,20 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.configurable.ConfigValu
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 import com.luneruniverse.minecraft.mod.nbteditor.util.StyleUtil;
 import com.luneruniverse.minecraft.mod.nbteditor.util.TextUtil;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.HoverEvent;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
 
 public class FormattedTextFieldWidget extends GroupWidget {
 	
@@ -58,9 +55,7 @@ public class FormattedTextFieldWidget extends GroupWidget {
 						if (action.value == value)
 							return action;
 					}
-					if (value == ClickEvent.Action.OPEN_FILE)
-						return NONE;
-					throw new IllegalArgumentException("Invalid click action: " + value);
+					return NONE;
 				}
 				
 				private final ClickEvent.Action value;
@@ -70,7 +65,6 @@ public class FormattedTextFieldWidget extends GroupWidget {
 				public ClickEvent toEvent(String value) {
 					if (this == NONE)
 						return null;
-					// 1.21.11: ClickEvent is interface with record implementations
 					return MVMisc.createClickEvent(this.value, value);
 				}
 				
@@ -102,10 +96,7 @@ public class FormattedTextFieldWidget extends GroupWidget {
 				public HoverEvent toEvent(String value) {
 					if (this == NONE)
 						return null;
-					JsonObject json = new JsonObject();
-					json.addProperty("action", MVMisc.getHoverEventActionName(this.value));
-					json.add("contents", new Gson().fromJson(value, JsonElement.class));
-					return MVMisc.getHoverEvent(json);
+					return MVMisc.getHoverEvent(this.value, new Gson().fromJson(value, JsonElement.class));
 				}
 				
 				@Override
@@ -127,23 +118,24 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			private final ConfigValueDropdown<HoverAction> hoverActionDropdown;
 			private final TranslatedGroupWidget hoverActionField;
 			private final NamedTextFieldWidget hoverValueField;
-			private final ButtonWidget ok;
-			private final ButtonWidget cancel;
+			private final Button ok;
+			private final Button cancel;
 			
 			public EventEditorWidget(ClickEvent clickEvent, HoverEvent hoverEvent, EventPairCallback onDone) {
-				ClickEvent.Action clickAction = (clickEvent == null ? null : clickEvent.getAction());
-				// 1.21.11: ClickEvent.getValue() removed
+				ClickEvent.Action clickAction = (clickEvent == null ? null : clickEvent.action());
 				String clickValue = (clickEvent == null ? "" : MVMisc.getClickEventValue(clickEvent));
-				HoverEvent.Action hoverAction = (hoverEvent == null ? null : hoverEvent.getAction());
+				HoverEvent.Action hoverAction = (hoverEvent == null ? null : hoverEvent.action());
 				String hoverValue = (hoverEvent == null ? "" : MVMisc.getHoverEventContentsJson(hoverEvent).toString());
 				
 				clickActionDropdown = ConfigValueDropdown.forEnum(ClickAction.get(clickAction), ClickAction.NONE, ClickAction.class);
 				clickActionDropdown.setWidth(150);
+				clickActionDropdown.addValueListener(value -> updateOk());
 				clickActionField = addElement(TranslatedGroupWidget.forWidget(clickActionDropdown, 0, 0, 0));
 				clickValueField = addWidget(new NamedTextFieldWidget(0, 0, 150, 16))
 						.name(TextInst.translatable("nbteditor.formatted_text.click_event_value"));
 				clickValueField.setMaxLength(Integer.MAX_VALUE);
-				clickValueField.setText(clickValue);
+				clickValueField.setValue(clickValue);
+				clickValueField.setResponder(str -> updateOk());
 				
 				hoverActionDropdown = ConfigValueDropdown.forEnum(HoverAction.get(hoverAction), HoverAction.NONE, HoverAction.class);
 				hoverActionDropdown.setWidth(150);
@@ -152,12 +144,12 @@ public class FormattedTextFieldWidget extends GroupWidget {
 				hoverValueField = addWidget(new NamedTextFieldWidget(0, 0, 150, 16))
 						.name(TextInst.translatable("nbteditor.formatted_text.hover_event_value"));
 				hoverValueField.setMaxLength(Integer.MAX_VALUE);
-				hoverValueField.setText(hoverValue);
-				hoverValueField.setChangedListener(str -> updateOk());
+				hoverValueField.setValue(hoverValue);
+				hoverValueField.setResponder(str -> updateOk());
 				
 				ok = addWidget(MVMisc.newButton(0, 0, 150, 20, TextInst.translatable("nbteditor.ok"), btn -> {
-					onDone.onEventChange(clickActionDropdown.getValidValue().toEvent(clickValueField.getText()),
-							hoverActionDropdown.getValidValue().toEvent(hoverValueField.getText()));
+					onDone.onEventChange(clickActionDropdown.getValidValue().toEvent(clickValueField.getValue()),
+							hoverActionDropdown.getValidValue().toEvent(hoverValueField.getValue()));
 					OverlaySupportingScreen.setOverlayStatic(null);
 				}));
 				cancel = addWidget(MVMisc.newButton(0, 0, 150, 20, TextInst.translatable("nbteditor.cancel"), btn -> {
@@ -189,12 +181,9 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			}
 			
 			private void updateOk() {
-				if (hoverActionDropdown.getValidValue() == HoverAction.NONE) {
-					ok.active = true;
-					return;
-				}
 				try {
-					hoverActionDropdown.getValidValue().toEvent(hoverValueField.getText());
+					clickActionDropdown.getValidValue().toEvent(clickValueField.getValue());
+					hoverActionDropdown.getValidValue().toEvent(hoverValueField.getValue());
 					ok.active = true;
 				} catch (Exception e) {
 					ok.active = false;
@@ -202,23 +191,22 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			}
 			
 			@Override
-			public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-				MainUtil.client.currentScreen.renderBackground(matrices);
-				MVDrawableHelper.drawCenteredTextWithShadow(matrices, MainUtil.client.textRenderer,
+			public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
+				MainUtil.client.gui.screen().renderBackground(matrices);
+				MVDrawableHelper.drawCenteredTextWithShadow(matrices, MainUtil.client.font,
 						TextInst.translatable("nbteditor.formatted_text.events"),
-						x, y - 38 - MainUtil.client.textRenderer.fontHeight, -1);
+						x, y - 38 - MainUtil.client.font.lineHeight, -1);
 				super.render(matrices, mouseX, mouseY, delta);
 			}
 			
 			@Override
-			public boolean keyPressed(KeyInput input) {
-				if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+			public boolean keyPressed(KeyEvent input) {
+				if (input.key() == InputConstants.KEY_ESCAPE) {
 					OverlaySupportingScreen.setOverlayStatic(null);
 					return true;
 				}
-				if (input.key() == GLFW.GLFW_KEY_ENTER) {
+				if (input.key() == InputConstants.KEY_RETURN) {
 					if (ok.active)
-						// 1.21.11: ButtonWidget.onPress() requires AbstractInput parameter
 						MVMisc.triggerButtonPress(ok);
 					return true;
 				}
@@ -228,7 +216,7 @@ public class FormattedTextFieldWidget extends GroupWidget {
 		}
 		
 		public static InternalTextFieldWidget create(InternalTextFieldWidget prev, int x, int y, int width, int height,
-				Text text, boolean newLines, Style base, Consumer<Text> onChange) {
+				Component text, boolean newLines, Style base, Consumer<Component> onChange) {
 			if (prev == null)
 				return new InternalTextFieldWidget(x, y, width, height, text, newLines, base, onChange);
 			if (prev.allowsNewLines() != newLines)
@@ -243,18 +231,18 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			return prev;
 		}
 		
-		private Consumer<Text> onChange;
+		private Consumer<Component> onChange;
 		private final Style base;
 		private final Style baseReset;
 		private final List<Style> styles;
 		private Style cursorStyle;
-		private Text text;
+		private Component text;
 		private boolean ignoreNextEditStyles;
 		private boolean ignoreNextSetText;
-		private final List<Text> undo;
+		private final List<Component> undo;
 		private int undoPos;
 		
-		protected InternalTextFieldWidget(int x, int y, int width, int height, Text text, boolean newLines, Style base, Consumer<Text> onChange) {
+		protected InternalTextFieldWidget(int x, int y, int width, int height, Component text, boolean newLines, Style base, Consumer<Component> onChange) {
 			super(x, y, width, height, text.getString(), newLines, null);
 			this.onChange = onChange;
 			this.base = base;
@@ -271,19 +259,19 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			generateLines();
 		}
 		
-		public InternalTextFieldWidget setTextChangeListener(Consumer<Text> onChange) {
+		public InternalTextFieldWidget setTextChangeListener(Consumer<Component> onChange) {
 			this.onChange = onChange;
 			return this;
 		}
 		
-		private void genStyles(Text text, Style parent, int index) {
+		private void genStyles(Component text, Style parent, int index) {
 			int len = MVMisc.getContent(text).length();
-			Style style = text.getStyle().withParent(parent);
+			Style style = text.getStyle().applyTo(parent);
 			if (len > 0) {
 				setStyle(index, style);
 				index += len;
 			}
-			for (Text child : text.getSiblings()) {
+			for (Component child : text.getSiblings()) {
 				genStyles(child, style, index);
 				index += MVMisc.stripInvalidChars(child.getString(), allowsNewLines()).length();
 			}
@@ -305,7 +293,7 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			return output;
 		}
 		
-		private void applyFormatting(Formatting formatting) {
+		private void applyFormatting(ChatFormatting formatting) {
 			int start = getSelStart();
 			int end = getSelEnd();
 			
@@ -347,12 +335,12 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			generateLines();
 			onChange.accept(text);
 		}
-		private Style withFormatting(Style style, Formatting formatting) {
-			if (formatting == Formatting.RESET)
+		private Style withFormatting(Style style, ChatFormatting formatting) {
+			if (formatting == ChatFormatting.RESET)
 				return baseReset;
-			return style.withFormatting(formatting);
+			return style.applyFormat(formatting);
 		}
-		private Style withoutFormatting(Style style, Formatting formatting) {
+		private Style withoutFormatting(Style style, ChatFormatting formatting) {
 			return StyleUtil.minusFormatting(style, StyleUtil.RESET_STYLE.withColor(base.getColor()), formatting);
 		}
 		
@@ -385,22 +373,22 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			onChange.accept(text);
 		}
 		
-		private void applyColor(Formatting color, boolean shadow) {
+		private void applyColor(ChatFormatting color, boolean shadow) {
 			if (shadow) {
-				int shadowColor = (MVMisc.scaleRgb(color.getColorValue(), 0.25) | 0xFF000000);
+				int shadowColor = (MVMisc.scaleRgb(MVMisc.getColor(color), 0.25) | 0xFF000000);
 				applyStyleChange(style -> style.withShadowColor(shadowColor), true);
 			} else
 				applyFormatting(color);
 		}
 		
-		public void setFormattedText(Text text) {
+		public void setFormattedText(Component text) {
 			styles.clear();
 			genStyles(text, base, 0);
 			ignoreNextEditStyles = true;
 			setText(text.getString());
 			ignoreNextEditStyles = false; // If onEdit doesn't get called since text is the same
 		}
-		public Text getFormattedText() {
+		public Component getFormattedText() {
 			return text;
 		}
 		@Override
@@ -420,7 +408,7 @@ public class FormattedTextFieldWidget extends GroupWidget {
 		private void showCustomColor(boolean shadow) {
 			Style initialStyle = getInitialCustomStyle();
 			int initialColor = (initialStyle.getColor() == null ?
-					(base.getColor() == null ? -1 : base.getColor().getRgb()) : initialStyle.getColor().getRgb());
+					(base.getColor() == null ? -1 : base.getColor().getValue()) : initialStyle.getColor().getValue());
 			if (shadow) {
 				int initialShadow = (initialStyle.getShadowColor() == null ?
 						(base.getShadowColor() == null ? MVMisc.scaleRgb(initialColor, 0.25) : base.getShadowColor()) : initialStyle.getShadowColor());
@@ -454,7 +442,6 @@ public class FormattedTextFieldWidget extends GroupWidget {
 		}
 		private void showFont() {
 			Style initialStyle = getInitialCustomStyle();
-			// 1.21.11: Style.getFont() returns StyleSpriteSource
 			Identifier initialFont = MVMisc.getFontIdentifier(initialStyle);
 			InputOverlay.show(
 					TextInst.translatable("nbteditor.formatted_text.font"),
@@ -463,7 +450,7 @@ public class FormattedTextFieldWidget extends GroupWidget {
 							.withValidator(font -> font.isEmpty() || IdentifierInst.isValid(font))
 							.withSuggestions((str, cursor) -> {
 								SuggestionsBuilder builder = new SuggestionsBuilder(str, 0);
-								for (Identifier font : MainUtil.client.fontManager.fontStorages.keySet()) {
+								for (Identifier font : MainUtil.client.fontManager.fontSets.keySet()) {
 									String fontStr = font.toString();
 									if (fontStr.startsWith(str))
 										builder.suggest(fontStr);
@@ -471,12 +458,11 @@ public class FormattedTextFieldWidget extends GroupWidget {
 								return builder.buildFuture();
 							})
 							.build(),
-					// 1.21.11: Style.withFont(Identifier) changed to withFont(StyleSpriteSource)
 					font -> applyStyleChange(style -> MVMisc.withFont(style, font.isEmpty() ? null : IdentifierInst.of(font)), true));
 		}
 		
 		@Override
-		protected void renderHighlightsBelow(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+		protected void renderHighlightsBelow(PoseStack matrices, int mouseX, int mouseY, float delta) {
 			Style initialStyle = getStyle(0);
 			int start = (initialStyle.getClickEvent() != null || initialStyle.getHoverEvent() != null || initialStyle.getInsertion() != null ? 0 : -1);
 			for (int i = 0; i < styles.size(); i++) {
@@ -496,19 +482,18 @@ public class FormattedTextFieldWidget extends GroupWidget {
 		}
 		
 		@Override
-		public boolean keyPressed(KeyInput input) {
+		public boolean keyPressed(KeyEvent input) {
 			if (super.keyPressed(input))
 				return true;
 
-			// 1.21.11: Screen.hasControlDown()/hasShiftDown() removed
 			if (MVMisc.hasControlDown() && !MVMisc.hasShiftDown()) {
-				Formatting formatting = switch (input.key()) {
-					case GLFW.GLFW_KEY_B -> Formatting.BOLD;
-					case GLFW.GLFW_KEY_I -> Formatting.ITALIC;
-					case GLFW.GLFW_KEY_U -> Formatting.UNDERLINE;
-					case GLFW.GLFW_KEY_D -> Formatting.STRIKETHROUGH;
-					case GLFW.GLFW_KEY_K -> Formatting.OBFUSCATED;
-					case GLFW.GLFW_KEY_BACKSLASH -> Formatting.RESET;
+				ChatFormatting formatting = switch (input.key()) {
+					case InputConstants.KEY_B -> ChatFormatting.BOLD;
+					case InputConstants.KEY_I -> ChatFormatting.ITALIC;
+					case InputConstants.KEY_U -> ChatFormatting.UNDERLINE;
+					case InputConstants.KEY_D -> ChatFormatting.STRIKETHROUGH;
+					case InputConstants.KEY_K -> ChatFormatting.OBFUSCATED;
+					case InputConstants.KEY_BACKSLASH -> ChatFormatting.RESET;
 					default -> null;
 				};
 				if (formatting != null) {
@@ -519,10 +504,10 @@ public class FormattedTextFieldWidget extends GroupWidget {
 
 			if (MVMisc.hasControlDown() && MVMisc.hasShiftDown()) {
 				switch (input.key()) {
-					case GLFW.GLFW_KEY_C -> showCustomColor(hasShadowKeyDown());
-					case GLFW.GLFW_KEY_E -> showEvents();
-					case GLFW.GLFW_KEY_I -> showInsertion();
-					case GLFW.GLFW_KEY_F -> showFont();
+					case InputConstants.KEY_C -> showCustomColor(hasShadowKeyDown());
+					case InputConstants.KEY_E -> showEvents();
+					case InputConstants.KEY_I -> showInsertion();
+					case InputConstants.KEY_F -> showFont();
 				}
 			}
 
@@ -633,7 +618,7 @@ public class FormattedTextFieldWidget extends GroupWidget {
 		@Override
 		protected String onPaste(String text, int pos, int overwrittenLen) {
 			try {
-				Text textValue = pasteFilter(TextUtil.fromJsonSafely(text));
+				Component textValue = pasteFilter(TextUtil.fromJsonSafely(text));
 				String textValueStr = textValue.getString();
 				int textLen = textValueStr.length();
 				
@@ -658,7 +643,7 @@ public class FormattedTextFieldWidget extends GroupWidget {
 				return text;
 			}
 		}
-		private Text pasteFilter(Text toPaste) {
+		private Component pasteFilter(Component toPaste) {
 			toPaste = TextUtil.stripInvalidChars(toPaste, allowsNewLines());
 			int numNewLines = getNumNewLines(getText());
 			int toPasteNewLines = getNumNewLines(toPaste);
@@ -671,9 +656,9 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			}
 			return toPaste;
 		}
-		private int getNumNewLines(Text text) {
+		private int getNumNewLines(Component text) {
 			AtomicInteger output = new AtomicInteger(0);
-			text.visit(str -> {
+			text.visitUnbounded(str -> {
 				int numNewLines = getNumNewLines(str);
 				if (numNewLines != 0)
 					output.setPlain(output.getPlain() + numNewLines);
@@ -684,7 +669,7 @@ public class FormattedTextFieldWidget extends GroupWidget {
 	}
 	
 	public static FormattedTextFieldWidget create(FormattedTextFieldWidget prev, int x, int y, int width, int height,
-			Text text, boolean newLines, Style base, Consumer<Text> onChange) {
+			Component text, boolean newLines, Style base, Consumer<Component> onChange) {
 		if (prev == null)
 			return new FormattedTextFieldWidget(x, y, width, height, text, newLines, base, onChange);
 		prev.x = x;
@@ -703,13 +688,12 @@ public class FormattedTextFieldWidget extends GroupWidget {
 		return prev;
 	}
 	public static FormattedTextFieldWidget create(FormattedTextFieldWidget prev, int x, int y, int width, int height,
-			List<Text> lines, Style base, Consumer<List<Text>> onChange) {
+			List<Component> lines, Style base, Consumer<List<Component>> onChange) {
 		return create(prev, x, y, width, height, TextUtil.joinLines(lines), true, base, text -> onChange.accept(TextUtil.splitText(text)));
 	}
 	
 	private static boolean hasShadowKeyDown() {
-		// 1.21.11: Screen.hasAltDown() removed
-		return StyleUtil.SHADOW_COLOR_EXISTS && MVMisc.hasAltDown();
+		return MVMisc.hasAltDown();
 	}
 	
 	private int x;
@@ -718,11 +702,11 @@ public class FormattedTextFieldWidget extends GroupWidget {
 	private int height;
 	private InternalTextFieldWidget field;
 	private ButtonDropdownWidget colors;
-	private ButtonWidget font;
+	private Button font;
 	private int lastFont;
 	private long lastFontChange;
 	
-	protected FormattedTextFieldWidget(int x, int y, int width, int height, Text text, boolean newLines, Style base, Consumer<Text> onChange) {
+	protected FormattedTextFieldWidget(int x, int y, int width, int height, Component text, boolean newLines, Style base, Consumer<Component> onChange) {
 		this.x = x;
 		this.y = y;
 		this.width = width;
@@ -734,9 +718,9 @@ public class FormattedTextFieldWidget extends GroupWidget {
 	}
 	private void init() {
 		if (width < 16 * 20 + (ConfigScreen.isHideFormatButtons() ? 0 : 20 + 4 + 5 * 20 + (4 + 20) * 2)) {
-			colors = addElement(new ButtonDropdownWidget(x, y, 20, 20, TextInst.literal("⬛").formatted(Formatting.AQUA), 20, 20));
-			for (Formatting formatting : Formatting.values()) {
-				if (!formatting.isColor())
+			colors = addElement(new ButtonDropdownWidget(x, y, 20, 20, TextInst.literal("⬛").formatted(ChatFormatting.AQUA), 20, 20));
+			for (ChatFormatting formatting : ChatFormatting.values()) {
+				if (!MVMisc.isColor(formatting))
 					break;
 				colors.addButton(TextInst.literal("⬛").formatted(formatting), btn -> {
 					field.applyColor(formatting, hasShadowKeyDown());
@@ -747,8 +731,8 @@ public class FormattedTextFieldWidget extends GroupWidget {
 		} else {
 			colors = null;
 			int i = 0;
-			for (Formatting formatting : Formatting.values()) {
-				if (!formatting.isColor())
+			for (ChatFormatting formatting : ChatFormatting.values()) {
+				if (!MVMisc.isColor(formatting))
 					break;
 				addWidget(MVMisc.newButton(x + i * 20, y, 20, 20, TextInst.literal("⬛").formatted(formatting),
 						btn -> field.applyColor(formatting, hasShadowKeyDown()), createColorButtonTooltip(formatting)));
@@ -760,31 +744,31 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			int afterColorsX = x + (colors == null ? 16 * 20 : 20);
 			
 			int i = 0;
-			for (Formatting formatting : new Formatting[] {Formatting.BOLD, Formatting.ITALIC, Formatting.UNDERLINE,
-					Formatting.STRIKETHROUGH, Formatting.OBFUSCATED, Formatting.RESET}) {
-				Text btnText;
+			for (ChatFormatting formatting : new ChatFormatting[] {ChatFormatting.BOLD, ChatFormatting.ITALIC, ChatFormatting.UNDERLINE,
+					ChatFormatting.STRIKETHROUGH, ChatFormatting.OBFUSCATED, ChatFormatting.RESET}) {
+				Component btnText;
 				MVTooltip btnTooltip;
-				if (formatting == Formatting.RESET) {
+				if (formatting == ChatFormatting.RESET) {
 					btnText = TextInst.of("");
 					if (ConfigScreen.isKeybindsHidden())
-						btnTooltip = new MVTooltip(TextInst.of(formatting.getName()));
+						btnTooltip = new MVTooltip(TextInst.of(MVMisc.getName(formatting)));
 					else {
 						btnTooltip = new MVTooltip(
-								TextInst.of(formatting.getName()),
+								TextInst.of(MVMisc.getName(formatting)),
 								TextInst.translatable("nbteditor.keybind.formatted_text.reset"));
 					}
 				} else {
 					btnText = TextInst.literal(formatting.name().substring(0, 1)).formatted(formatting);
-					btnTooltip = new MVTooltip(TextInst.of(formatting.getName()));
+					btnTooltip = new MVTooltip(TextInst.of(MVMisc.getName(formatting)));
 				}
 				addWidget(MVMisc.newButton(
-						afterColorsX + 24 + i * 20 + (formatting == Formatting.RESET ? 4 + 20 * 3 + 4 : 0), y, 20, 20,
+						afterColorsX + 24 + i * 20 + (formatting == ChatFormatting.RESET ? 4 + 20 * 3 + 4 : 0), y, 20, 20,
 						btnText, btn -> field.applyFormatting(formatting), btnTooltip));
 				i++;
 			}
 			
 			addWidget(MVMisc.newButton(afterColorsX, y, 20, 20,
-					TextInst.literal("⬛").setStyle(Style.EMPTY.withColor(0x9999C0).withFormatting(Formatting.ITALIC)),
+					TextInst.literal("⬛").setStyle(Style.EMPTY.withColor(0x9999C0).applyFormat(ChatFormatting.ITALIC)),
 					btn -> field.showCustomColor(hasShadowKeyDown()),
 					createFormatButtonTooltip("custom_color", true)));
 			
@@ -802,9 +786,9 @@ public class FormattedTextFieldWidget extends GroupWidget {
 					createFormatButtonTooltip("font", false)));
 		}
 	}
-	private MVTooltip createColorButtonTooltip(Formatting color) {
-		Text name = TextInst.of(color.getName());
-		if (ConfigScreen.isKeybindsHidden() || !StyleUtil.SHADOW_COLOR_EXISTS)
+	private MVTooltip createColorButtonTooltip(ChatFormatting color) {
+		Component name = TextInst.of(MVMisc.getName(color));
+		if (ConfigScreen.isKeybindsHidden())
 			return new MVTooltip(name);
 		return new MVTooltip(name, TextInst.translatable("nbteditor.keybind.formatted_text.shadow"));
 	}
@@ -813,12 +797,12 @@ public class FormattedTextFieldWidget extends GroupWidget {
 		if (ConfigScreen.isKeybindsHidden())
 			return new MVTooltip(nameKey);
 		String keybindKey = "nbteditor.keybind.formatted_text." + name;
-		if (color && StyleUtil.SHADOW_COLOR_EXISTS)
+		if (color)
 			return new MVTooltip(nameKey, keybindKey, "nbteditor.keybind.formatted_text.shadow");
 		return new MVTooltip(nameKey, keybindKey);
 	}
 	
-	public FormattedTextFieldWidget setChangeListener(Consumer<Text> onChange) {
+	public FormattedTextFieldWidget setChangeListener(Consumer<Component> onChange) {
 		field.setTextChangeListener(onChange);
 		return this;
 	}
@@ -865,30 +849,30 @@ public class FormattedTextFieldWidget extends GroupWidget {
 		return height;
 	}
 	
-	public void setText(Text text) {
+	public void setText(Component text) {
 		field.setFormattedText(text);
 	}
-	public void setText(List<Text> lines) {
+	public void setText(List<Component> lines) {
 		setText(TextUtil.joinLines(lines));
 	}
-	public Text getText() {
+	public Component getText() {
 		return field.getFormattedText();
 	}
 	
-	public List<Text> getTextLines() {
+	public List<Component> getTextLines() {
 		return TextUtil.splitText(getText());
 	}
 	
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		setFocused(isMultiFocused() ? field : null);
 		field.render(matrices, mouseX, mouseY, delta);
 		
 		if (colors != null) {
-			matrices.push();
+			matrices.pushPose();
 			matrices.translate(0.0, 0.0, 1.0);
 			colors.render(matrices, mouseX, mouseY, delta);
-			matrices.pop();
+			matrices.popPose();
 		}
 		
 		if (font != null) {
@@ -896,7 +880,6 @@ public class FormattedTextFieldWidget extends GroupWidget {
 			if (lastFontChange < time - 200) {
 				lastFontChange = time;
 				lastFont += Math.floor(Math.random() * 2) + 1;
-				// 1.21.11: Style.withFont(Identifier) changed to withFont(StyleSpriteSource)
 				font.setMessage(TextInst.literal(lastFont % 3 + "")
 						.styled(style -> MVMisc.withFont(style, IdentifierInst.of("nbteditor", "fancy_f"))));
 			}

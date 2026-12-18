@@ -7,9 +7,9 @@ import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawable;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVElement;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.ConfigScreen;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.input.MouseButtonEvent;
 
 public class ScrollBarWidget implements MVDrawable, MVElement {
 	
@@ -33,7 +33,7 @@ public class ScrollBarWidget implements MVDrawable, MVElement {
 	}
 	
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		int scroll = getScroll.get();
 		
 		double maxScroll = -Math.min(scroll - height, getMaxScroll.get() - height);
@@ -46,7 +46,7 @@ public class ScrollBarWidget implements MVDrawable, MVElement {
 	}
 	
 	@Override
-	public boolean mouseClicked(Click click, boolean handled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 		double mouseX = click.x();
 		double mouseY = click.y();
 		if (mouseX >= x && mouseX <= x + 8) {
@@ -61,7 +61,7 @@ public class ScrollBarWidget implements MVDrawable, MVElement {
 	}
 	
 	@Override
-	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+	public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
 		if (!dragging)
 			return false;
 

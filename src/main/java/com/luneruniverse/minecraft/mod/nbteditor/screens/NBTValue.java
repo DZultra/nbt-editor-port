@@ -4,24 +4,23 @@ import java.util.function.Consumer;
 
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalItem;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalNBT;
-import com.luneruniverse.minecraft.mod.nbteditor.misc.MixinLink;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.IdentifierInst;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVTooltip;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.nbtfolder.NBTFolder;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.List2D;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.luneruniverse.minecraft.mod.nbteditor.util.SnbtUtil;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.nbt.AbstractNbtList;
-import net.minecraft.nbt.NbtByte;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.nbt.ByteTag;
+import net.minecraft.nbt.CollectionTag;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
 
 public class NBTValue extends List2D.List2DValue {
 	
@@ -42,59 +41,57 @@ public class NBTValue extends List2D.List2DValue {
 	
 	private final NBTEditorScreen<?> screen;
 	private final String key;
-	private NbtElement value;
-	private AbstractNbtList parentList;
+	private Tag value;
+	private CollectionTag parentList;
 	
 	private boolean selected;
 	private boolean unsafe;
 	private boolean invalidComponent;
 	
-	public NBTValue(NBTEditorScreen<?> screen, String key, NbtElement value, AbstractNbtList parentList) {
+	public NBTValue(NBTEditorScreen<?> screen, String key, Tag value, CollectionTag parentList) {
 		this.screen = screen;
 		this.key = key;
 		this.value = value;
 		this.parentList = parentList;
 	}
-	public NBTValue(NBTEditorScreen<?> screen, String key, NbtElement value) {
+	public NBTValue(NBTEditorScreen<?> screen, String key, Tag value) {
 		this(screen, key, value, null);
 	}
 	
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		Identifier icon = null;
 		if (key == null)
 			icon = BACK;
-		else if (value.getType() == NbtElement.BYTE_TYPE)
+		else if (value.getId() == Tag.TAG_BYTE)
 			icon = BYTE;
-		else if (value.getType() == NbtElement.SHORT_TYPE)
+		else if (value.getId() == Tag.TAG_SHORT)
 			icon = SHORT;
-		else if (value.getType() == NbtElement.INT_TYPE)
+		else if (value.getId() == Tag.TAG_INT)
 			icon = INT;
-		else if (value.getType() == NbtElement.LONG_TYPE)
+		else if (value.getId() == Tag.TAG_LONG)
 			icon = LONG;
-		else if (value.getType() == NbtElement.FLOAT_TYPE)
+		else if (value.getId() == Tag.TAG_FLOAT)
 			icon = FLOAT;
-		else if (value.getType() == NbtElement.DOUBLE_TYPE)
+		else if (value.getId() == Tag.TAG_DOUBLE)
 			icon = DOUBLE;
-		// NbtElement.NUMBER_TYPE removed in 1.21.11
-		else if (value.getType() == NbtElement.STRING_TYPE)
+		else if (value.getId() == Tag.TAG_STRING)
 			icon = STRING;
-		else if (value.getType() == NbtElement.LIST_TYPE)
+		else if (value.getId() == Tag.TAG_LIST)
 			icon = LIST;
-		else if (value.getType() == NbtElement.BYTE_ARRAY_TYPE)
+		else if (value.getId() == Tag.TAG_BYTE_ARRAY)
 			icon = BYTE_ARRAY;
-		else if (value.getType() == NbtElement.INT_ARRAY_TYPE)
+		else if (value.getId() == Tag.TAG_INT_ARRAY)
 			icon = INT_ARRAY;
-		else if (value.getType() == NbtElement.LONG_ARRAY_TYPE)
+		else if (value.getId() == Tag.TAG_LONG_ARRAY)
 			icon = LONG_ARRAY;
-		else if (value.getType() == NbtElement.COMPOUND_TYPE)
+		else if (value.getId() == Tag.TAG_COMPOUND)
 			icon = COMPOUND;
 		if (icon != null)
 			MVDrawableHelper.drawTexture(matrices, icon, 0, 0, 0, 0, 32, 32, 32, 32);
 		
 		int color = -1;
 		String tooltip = null;
-		// AbstractNbtList.getHeldType() removed in 1.21.11 - only check unsafe flag now
 		if (unsafe && selected) {
 			color = 0xFFFFAA33;
 			tooltip = "nbteditor.nbt.marker.unsafe";
@@ -122,13 +119,12 @@ public class NBTValue extends List2D.List2DValue {
 		if (displayKey.startsWith("minecraft:"))
 			displayKey = displayKey.substring("minecraft:".length());
 
-		// Use scaled text rendering - works properly for both 1.21.11+ and older versions
 		float scale = (float) ConfigScreen.getKeyTextSize();
 		MainUtil.drawScaledWrappingString(matrices, textRenderer, displayKey, 16, 24, 32, -1, true, true, scale);
 	}
 	
 	@Override
-	public boolean mouseClicked(Click click, boolean handled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 		int mouseX = (int) click.x();
 		int mouseY = (int) click.y();
 		if (isHovering(mouseX, mouseY)) {
@@ -151,9 +147,9 @@ public class NBTValue extends List2D.List2DValue {
 		return isInsideList() && mouseX >= 0 && mouseY >= 0 && mouseX <= 32 && mouseY <= 32;
 	}
 	
-	public void valueChanged(String str, Consumer<NbtElement> onChange) {
+	public void valueChanged(String str, Consumer<Tag> onChange) {
 		try {
-			value = MixinLink.parseSpecialElement(new StringReader(str));
+			value = SnbtUtil.parse(new StringReader(str));
 			onChange.accept(value);
 		} catch (CommandSyntaxException e) {}
 	}
@@ -162,7 +158,7 @@ public class NBTValue extends List2D.List2DValue {
 		return key;
 	}
 	public String getValueText(boolean json) {
-		if (json && value instanceof NbtByte valueByte) {
+		if (json && value instanceof ByteTag valueByte) {
 			if (valueByte.byteValue() == 0)
 				return "false";
 			if (valueByte.byteValue() == 1)
@@ -185,10 +181,8 @@ public class NBTValue extends List2D.List2DValue {
 		this.invalidComponent = invalidComponent;
 	}
 	public void updateInvalidComponent(LocalNBT localNBT, String component) {
-		if (!NBTManagers.COMPONENTS_EXIST)
-			return;
 		if (localNBT instanceof LocalItem localItem) {
-			NbtCompound nbtOutput = localItem.getReadableItem().manager$getNbt();
+			CompoundTag nbtOutput = localItem.getReadableItem().manager$getNbt();
 			if (component == null)
 				component = this.key;
 			this.invalidComponent = (nbtOutput == null || !nbtOutput.contains(MainUtil.addNamespace(component)));

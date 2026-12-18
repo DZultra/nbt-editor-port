@@ -9,10 +9,8 @@ import java.util.function.Consumer;
 import com.luneruniverse.minecraft.mod.nbteditor.commands.ClientCommand;
 import com.luneruniverse.minecraft.mod.nbteditor.containers.ContainerIO;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalNBT;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVComponentType;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.FabricClientCommandSource;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.BlockReference;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.NBTReference;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.NBTReferenceFilter;
@@ -27,10 +25,11 @@ import com.luneruniverse.minecraft.mod.nbteditor.util.TextUtil;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
-import net.minecraft.block.Blocks;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.text.Text;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 
 public class BookCommand extends ClientCommand {
 	
@@ -52,18 +51,17 @@ public class BookCommand extends ClientCommand {
 	public static boolean convertBookToWritable(ItemReference ref) {
 		ItemStack item = MainUtil.setType(Items.WRITABLE_BOOK, ref.getItem(), 1);
 		boolean formatted = false;
-		List<Text> pages = WrittenBookTagReferences.PAGES.get(item);
+		List<Component> pages = WrittenBookTagReferences.PAGES.get(item);
 		List<String> convertedPages = new ArrayList<>();
-		for (Text page : pages) {
+		for (Component page : pages) {
 			if (!formatted && TextUtil.isTextFormatted(page, StyleUtil.BOOK_STYLE))
 				formatted = true;
 			convertedPages.add(page.getString());
 		}
 		ItemTagReferences.WRITABLE_BOOK_PAGES.set(item, convertedPages);
-		if (NBTManagers.COMPONENTS_EXIST)
-			item.remove(MVComponentType.WRITTEN_BOOK_CONTENT);
+		item.remove(DataComponents.WRITTEN_BOOK_CONTENT);
 		if (formatted) {
-			MainUtil.client.player.sendMessage(TextInst.translatable("nbteditor.book.convert.formatting_saved"), false);
+			MainUtil.client.player.sendSystemMessage(TextInst.translatable("nbteditor.book.convert.formatting_saved"));
 			MainUtil.get(item, true);
 		} else
 			ref.saveItem(item, TextInst.translatable("nbteditor.book.convert.success"));
@@ -93,10 +91,10 @@ public class BookCommand extends ClientCommand {
 			WrittenBookTagReferences.GENERATION.set(book, 0);
 			WrittenBookTagReferences.PAGES.set(book, new ArrayList<>());
 			ref.saveItem(book);
-			MainUtil.client.setScreen(new BookScreen(ref));
+			MainUtil.client.gui.setScreen(new BookScreen(ref));
 			return Command.SINGLE_SUCCESS;
 		})).executes(context -> {
-			getReference(ref -> MainUtil.client.setScreen(new BookScreen(ref)));
+			getReference(ref -> MainUtil.client.gui.setScreen(new BookScreen(ref)));
 			return Command.SINGLE_SUCCESS;
 		});
 	}

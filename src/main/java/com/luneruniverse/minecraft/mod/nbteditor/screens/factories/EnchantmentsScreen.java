@@ -9,7 +9,6 @@ import java.util.stream.Collectors;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalItem;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVRegistry;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.itemreferences.ItemReference;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.LocalEditorScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.configurable.ConfigCategory;
@@ -21,10 +20,10 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.configurable.ConfigValu
 import com.luneruniverse.minecraft.mod.nbteditor.screens.configurable.ConfigValueNumber;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.ItemTagReferences;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.specific.data.Enchants;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
 
 public class EnchantmentsScreen extends LocalEditorScreen<LocalItem> {
 	
@@ -53,7 +52,7 @@ public class EnchantmentsScreen extends LocalEditorScreen<LocalItem> {
 		ItemStack inputItem = ref.getItem();
 		ConfigCategory entry = new ConfigCategory();
 		List<String> orderedEnchants = allEnchantments.entrySet().stream()
-				.map(enchant -> Map.entry(enchant.getKey(), enchant.getValue().isAcceptableItem(inputItem)))
+				.map(enchant -> Map.entry(enchant.getKey(), enchant.getValue().canEnchant(inputItem)))
 				.sorted((a, b) -> {
 					if (a.getValue()) {
 						if (!b.getValue())
@@ -66,13 +65,10 @@ public class EnchantmentsScreen extends LocalEditorScreen<LocalItem> {
 		String firstEnchant = orderedEnchants.get(0);
 		entry.setConfigurable("enchantment", new ConfigItem<>(TextInst.translatable("nbteditor.enchantments.enchantment"),
 				ConfigValueDropdown.forList(firstEnchant, firstEnchant, orderedEnchants,
-				allEnchantments.entrySet().stream().filter(enchant -> enchant.getValue().isAcceptableItem(inputItem)).map(Map.Entry::getKey).toList())));
+				allEnchantments.entrySet().stream().filter(enchant -> enchant.getValue().canEnchant(inputItem)).map(Map.Entry::getKey).toList())));
 		entry.setConfigurable("level", new ConfigItem<>(TextInst.translatable("nbteditor.enchantments.level"),
 				ConfigValueNumber.forInt(1, 1, 1,
-						Version.<Integer>newSwitch()
-								.range("1.17.1", null, 255)
-								.range(null, "1.17", 32767)
-								.get())));
+						255)));
 		config = new ConfigList(TextInst.translatable("nbteditor.enchantments"), false, entry);
 		
 		ItemTagReferences.ENCHANTMENTS.get(localNBT.getEditableItem()).getEnchants().forEach(enchant -> {
@@ -97,14 +93,14 @@ public class EnchantmentsScreen extends LocalEditorScreen<LocalItem> {
 	
 	@Override
 	protected void initEditor() {
-		ConfigPanel newPanel = addDrawableChild(new ConfigPanel(16, 64, width - 32, height - 80, config));
+		ConfigPanel newPanel = addRenderableWidget(new ConfigPanel(16, 64, width - 32, height - 80, config));
 		if (panel != null)
 			newPanel.setScroll(panel.getScroll());
 		panel = newPanel;
 	}
 	
 	@Override
-	protected void renderEditor(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	protected void renderEditor(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		renderTip(matrices, "nbteditor.enchantments.tip");
 	}
 	

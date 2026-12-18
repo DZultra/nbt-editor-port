@@ -16,12 +16,12 @@ import com.luneruniverse.minecraft.mod.nbteditor.clientchest.PageLoadLevel;
 import com.luneruniverse.minecraft.mod.nbteditor.clientchest.SmallClientChestPageCache;
 import com.luneruniverse.minecraft.mod.nbteditor.commands.CommandHandler;
 import com.luneruniverse.minecraft.mod.nbteditor.containers.ContainerIO;
+import com.luneruniverse.minecraft.mod.nbteditor.misc.BlockIconRenderer;
 import com.luneruniverse.minecraft.mod.nbteditor.misc.MixinLink;
+import com.luneruniverse.minecraft.mod.nbteditor.multiversion.DynamicRegistryManagerHolder;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVEnchantments;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.networking.MVClientNetworking;
 import com.luneruniverse.minecraft.mod.nbteditor.packets.OpenEnderChestC2SPacket;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.ConfigScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.containers.ClientChestScreen;
@@ -29,24 +29,18 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.containers.CursorManage
 import com.luneruniverse.minecraft.mod.nbteditor.server.NBTEditorServer;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
-import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
 import tsp.headdb.ported.HeadAPI;
 
 public class NBTEditorClient implements ClientModInitializer {
-	
-	static {
-		MC_1_17_Link.MixinLink.ENCHANT_GLINT_FIX = MixinLink.ENCHANT_GLINT_FIX;
-		MC_1_17_Link.MixinLink.USE_DIRECT_ITEM_GLINT_CONSUMER = Version.<Boolean>newSwitch()
-				.range("1.21.2", null, false)
-				.range(null, "1.21.1", true)
-				.get();
-		MC_1_17_Link.ConfigScreen.isEnchantGlintFix_impl = ConfigScreen::isEnchantGlintFix;
-	}
 	
 	public static final File SETTINGS_FOLDER = new File("nbteditor");
 	public static CursorManager CURSOR_MANAGER;
@@ -68,6 +62,12 @@ public class NBTEditorClient implements ClientModInitializer {
 		if (!SETTINGS_FOLDER.exists())
 			SETTINGS_FOLDER.mkdir();
 		
+		// Has to be registered before the listeners that load dynamic items
+		ClientPlayConnectionEvents.INIT.register((handler, client) ->
+				DynamicRegistryManagerHolder.setClientManager(handler.registryAccess()));
+		
+		PictureInPictureRendererRegistry.register(context -> new BlockIconRenderer());
+		
 		MVMisc.onRegistriesLoad(this::onRegistriesLoad);
 	}
 	
@@ -85,16 +85,19 @@ public class NBTEditorClient implements ClientModInitializer {
 		
 		CLIENT_CHEST = new ClientChest(ConfigScreen.isLargeClientChest() ? new LargeClientChestPageCache(5) : new SmallClientChestPageCache(100));
 		ClientChestHelper.loadDefaultPages(PageLoadLevel.NORMAL_ITEMS);
-		MVClientNetworking.PlayNetworkStateEvents.Start.EVENT.register(networkHandler -> ClientChestHelper.loadDefaultPages(PageLoadLevel.DYNAMIC_ITEMS));
-		MVClientNetworking.PlayNetworkStateEvents.Stop.EVENT.register(() -> ClientChestHelper.unloadAllPages(PageLoadLevel.NORMAL_ITEMS));
+		ClientPlayConnectionEvents.INIT.register((handler, client) -> ClientChestHelper.loadDefaultPages(PageLoadLevel.DYNAMIC_ITEMS));
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			ClientChestHelper.unloadAllPages(PageLoadLevel.NORMAL_ITEMS);
+			DynamicRegistryManagerHolder.setClientManager(null);
+		});
 		
 		ItemStack clientChestIcon = new ItemStack(Items.ENDER_CHEST)
 				.manager$setCustomName(TextInst.translatable("itemGroup.nbteditor.client_chest"));
-		MVEnchantments.addEnchantment(clientChestIcon, MVEnchantments.LOYALTY, 1);
+		MVEnchantments.addEnchantment(clientChestIcon, MVEnchantments.getLoyalty(), 1);
 		MixinLink.ENCHANT_GLINT_FIX.add(clientChestIcon);
 		NBTEditorAPI.registerInventoryTab(clientChestIcon,
 				ClientChestScreen::show,
-				screen -> screen instanceof CreativeInventoryScreen || (screen instanceof InventoryScreen && SERVER_CONN.isEditingExpanded()));
+				screen -> screen instanceof CreativeModeInventoryScreen || (screen instanceof InventoryScreen && SERVER_CONN.isEditingExpanded()));
 		NBTEditorAPI.registerInventoryTab(new ItemStack(Items.CHEST)
 				.manager$setCustomName(TextInst.translatable("itemGroup.nbteditor.inventory")),
 				CURSOR_MANAGER::showRoot,
@@ -102,9 +105,9 @@ public class NBTEditorClient implements ClientModInitializer {
 		NBTEditorAPI.registerInventoryTab(new ItemStack(Items.ENDER_CHEST),
 				() -> {
 					CURSOR_MANAGER.closeRoot();
-					MVClientNetworking.send(new OpenEnderChestC2SPacket());
+					SERVER_CONN.send(new OpenEnderChestC2SPacket());
 				},
-				screen -> (screen instanceof CreativeInventoryScreen || screen instanceof InventoryScreen || screen instanceof ClientChestScreen)
+				screen -> (screen instanceof CreativeModeInventoryScreen || screen instanceof InventoryScreen || screen instanceof ClientChestScreen)
 						&& SERVER_CONN.isEditingExpanded());
 		
 		SERVER_CONN = new NBTEditorServerConn();

@@ -1,9 +1,7 @@
 package com.luneruniverse.minecraft.mod.nbteditor.multiversion;
 
 import java.awt.Color;
-import java.io.DataInput;
 import java.io.DataInputStream;
-import java.io.DataOutput;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -12,126 +10,96 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
-import java.lang.invoke.MethodType;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Objects;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-
-import net.minecraft.text.*;
-import org.joml.Vector2ic;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.luneruniverse.minecraft.mod.nbteditor.misc.MixinLink;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVShaders.MVShaderAndLayer;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.ClientCommandRegistrationCallback;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.FabricClientCommandSource;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.serialization.DataResult;
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.component.ComponentType;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.Keyboard;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.ParentElement;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.BookScreen;
-import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
-import net.minecraft.client.gui.tooltip.Tooltip;
-import net.minecraft.client.gui.tooltip.TooltipComponent;
-import net.minecraft.client.gui.tooltip.TooltipPositioner;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.gui.widget.TexturedButtonWidget;
-import net.minecraft.client.network.ClientPlayNetworkHandler;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.block.BlockRenderManager;
-import net.minecraft.client.render.block.entity.BlockEntityRenderManager;
-import net.minecraft.client.render.entity.EntityRenderManager;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.toast.SystemToast;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.command.CommandRegistryAccess;
-import net.minecraft.command.argument.BlockStateArgumentType;
-import net.minecraft.command.argument.ItemStackArgumentType;
-import net.minecraft.command.argument.TextArgumentType;
-import net.minecraft.component.type.PotionContentsComponent;
-import net.minecraft.component.type.ProfileComponent;
-import net.minecraft.component.type.SuspiciousStewEffectsComponent;
-import net.minecraft.component.type.SuspiciousStewEffectsComponent.StewEffect;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.effect.StatusEffect;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.HangingSignItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemGroup;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.SignItem;
-import net.minecraft.item.SpawnEggItem;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.BookViewScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.ComponentArgument;
+import net.minecraft.commands.arguments.blocks.BlockInput;
+import net.minecraft.commands.arguments.blocks.BlockStateArgument;
+import net.minecraft.commands.arguments.item.ItemArgument;
+import net.minecraft.commands.arguments.item.ItemInput;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.TypedDataComponent;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.NbtSizeTracker;
-import net.minecraft.network.packet.Packet;
-import net.minecraft.potion.Potion;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.resource.Resource;
-import net.minecraft.resource.ResourceFactory;
-import net.minecraft.resource.featuretoggle.FeatureSet;
-import net.minecraft.command.permission.PermissionPredicate;
-import net.minecraft.server.command.CommandOutput;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.profiler.Profiler;
-import net.minecraft.util.profiler.Profilers;
-import net.minecraft.world.BlockRenderView;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.permissions.PermissionSet;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.util.Util;
+import net.minecraft.util.profiling.Profiler;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.component.SuspiciousStewEffects;
+import net.minecraft.world.item.component.SuspiciousStewEffects.Entry;
+import net.minecraft.world.item.component.TypedEntityData;
+import net.minecraft.world.level.block.SignBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.storage.TagValueOutput;
 
 public class MVMisc {
 
-	private static final Supplier<Reflection.MethodInvoker> ResourceFactory_getResource =
-			Reflection.getOptionalMethod(ResourceFactory.class, "method_14486", MethodType.methodType(Resource.class, Identifier.class));
-	private static final Supplier<Reflection.MethodInvoker> Resource_getInputStream =
-			Reflection.getOptionalMethod(Resource.class, "method_14482", MethodType.methodType(InputStream.class));
 	public static Optional<InputStream> getResource(Identifier id) throws IOException {
 		try {
-			return Version.<Optional<InputStream>>newSwitch()
-					.range("1.19.0", null, () -> MainUtil.client.getResourceManager().getResource(id).map(resource -> {
+			return MainUtil.client.getResourceManager().getResource(id).map(resource -> {
 						try {
-							return resource.getInputStream();
+							return resource.open();
 						} catch (IOException e) {
 							throw new UncheckedIOException(e);
 						}
-					}))
-					.range(null, "1.18.2", () -> {
-						Resource resource = ResourceFactory_getResource.get().invoke(MainUtil.client.getResourceManager(), id);
-						if (resource == null)
-							return Optional.empty();
-						return Optional.of(Resource_getInputStream.get().invokeThrowable(UncheckedIOException.class, resource));
-					})
-					.get();
+					});
 		} catch (UncheckedIOException e) {
 			if (e.getMessage() != null) {
 				IOException checkedE = new IOException(e.getMessage(), e.getCause());
@@ -142,125 +110,42 @@ public class MVMisc {
 		}
 	}
 
-	public static Object registryAccess;
-	private static final Supplier<Reflection.MethodInvoker> ItemStackArgumentType_itemStack =
-			Reflection.getOptionalMethod(ItemStackArgumentType.class, "method_9776", MethodType.methodType(ItemStackArgumentType.class));
-	public static ItemStackArgumentType getItemStackArg() {
-		return Version.<ItemStackArgumentType>newSwitch()
-				.range("1.19.0", null, () -> ItemStackArgumentType.itemStack((CommandRegistryAccess) registryAccess))
-				.range(null, "1.18.2", () -> ItemStackArgumentType_itemStack.get().invoke(null)) // ItemStackArgumentType.itemStack()
-				.get();
+	public static ArgumentType<ItemInput> getItemStackArg() {
+		return ItemArgument.item();
 	}
-	private static final Supplier<Reflection.MethodInvoker> BlockStateArgumentType_blockState =
-			Reflection.getOptionalMethod(BlockStateArgumentType.class, "method_9653", MethodType.methodType(BlockStateArgumentType.class));
-	public static BlockStateArgumentType getBlockStateArg() {
-		return Version.<BlockStateArgumentType>newSwitch()
-				.range("1.19.0", null, () -> BlockStateArgumentType.blockState((CommandRegistryAccess) registryAccess))
-				.range(null, "1.18.2", () -> BlockStateArgumentType_blockState.get().invoke(null)) // BlockStateArgumentType.blockState()
-				.get();
+	public static ArgumentType<BlockInput> getBlockStateArg() {
+		return BlockStateArgument.block();
 	}
-	private static final Supplier<Reflection.MethodInvoker> TextArgumentType_text =
-			Reflection.getOptionalMethod(TextArgumentType.class, "method_9281", MethodType.methodType(TextArgumentType.class));
-	public static TextArgumentType getTextArg() {
-		return Version.<TextArgumentType>newSwitch()
-				.range("1.20.5", null, () -> TextArgumentType.text((CommandRegistryAccess) registryAccess))
-				.range(null, "1.20.4", () -> TextArgumentType_text.get().invoke(null))
-				.get();
+	public static ArgumentType<Component> getTextArg() {
+		return ComponentArgument.textComponent();
 	}
 
 	public static void registerCommands(Consumer<CommandDispatcher<FabricClientCommandSource>> callback) {
-		Version.newSwitch()
-				.range("1.19.0", null, () -> ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> {
-					registryAccess = access;
-					callback.accept(dispatcher);
-				}))
-				.range(null, "1.18.2", () -> ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> {
-					callback.accept(dispatcher);
-				}))
-				.run();
+		ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> callback.accept(dispatcher));
 	}
 
-	public static ButtonWidget newButton(int x, int y, int width, int height, Text message, ButtonWidget.PressAction onPress, MVTooltip tooltip) {
-		if (Version.<Boolean>newSwitch()
-				.range("1.19.4", null, false)
-				.range(null, "1.19.3", true)
-				.get()) {
-			if (height > 20) {
-				y += (height - 20) / 2;
-				height = 20;
-			}
-		}
-		final int finalY = y;
-		final int finalHeight = height;
-		return Version.<ButtonWidget>newSwitch()
-				.range("1.19.3", null, () -> {
-					Tooltip newTooltip = (tooltip == null ? null : tooltip.toNewTooltip());
-					return ButtonWidget.builder(message, onPress).dimensions(x, finalY, width, finalHeight).tooltip(newTooltip).build();
-				})
-				.range(null, "1.19.2", () -> {
-					try {
-						Object oldTooltip = (tooltip == null ? MVTooltip.EMPTY : tooltip).toOldTooltip();
-						return ButtonWidget.class.getDeclaredConstructor(int.class, int.class, int.class, int.class, Text.class,
-								ButtonWidget.PressAction.class, Reflection.getClass("net.minecraft.class_4185$class_5316"))
-								.newInstance(x, finalY, width, finalHeight, message, onPress, oldTooltip);
-					} catch (Exception e) {
-						throw new RuntimeException("Error creating old button", e);
-					}
-				})
-				.get();
+	public static Button newButton(int x, int y, int width, int height, Component message, Button.OnPress onPress, MVTooltip tooltip) {
+		Tooltip newTooltip = (tooltip == null ? null : tooltip.toNewTooltip());
+		return Button.builder(message, onPress).bounds(x, y, width, height).tooltip(newTooltip).build();
 	}
-	public static ButtonWidget newButton(int x, int y, int width, int height, Text message, ButtonWidget.PressAction onPress) {
+	public static Button newButton(int x, int y, int width, int height, Component message, Button.OnPress onPress) {
 		return newButton(x, y, width, height, message, onPress, null);
 	}
 
-	public static ButtonWidget newTexturedButton(int x, int y, int width, int height, int hoveredVOffset, Identifier img, ButtonWidget.PressAction onPress, MVTooltip tooltip) {
-		ButtonWidget output = Version.<ButtonWidget>newSwitch()
-				.range("1.20.2", null, () -> new MVTexturedButtonWidget_1_20_2(
-						x, y, width, height, 0, 0, hoveredVOffset, img, width, height + hoveredVOffset, onPress))
-				.range(null, "1.20.1", () -> Reflection.newInstance(TexturedButtonWidget.class,
-						new Class<?>[] {int.class, int.class, int.class, int.class, int.class, int.class, int.class, Identifier.class, int.class, int.class, ButtonWidget.PressAction.class},
-						x, y, width, height, 0, 0, hoveredVOffset, img, width, height + hoveredVOffset, onPress))
-				.get();
+	public static Button newTexturedButton(int x, int y, int width, int height, int hoveredVOffset, Identifier img, Button.OnPress onPress, MVTooltip tooltip) {
+		Button output = new TexturedButton(
+						x, y, width, height, 0, 0, hoveredVOffset, img, width, height + hoveredVOffset, onPress);
 		if (tooltip != null) {
-			Version.newSwitch()
-					.range("1.19.3", null, () -> output.setTooltip(tooltip.toNewTooltip()))
-					.range(null, "1.19.2", () -> {
-						Object oldTooltip = tooltip.toOldTooltip();
-						Reflection.getField(ButtonWidget.class, "field_25036", "Lnet/minecraft/class_4185$class_5316;").set(output, oldTooltip);
-					})
-					.run();
+			output.setTooltip(tooltip.toNewTooltip());
 		}
 		return output;
 	}
-	public static ButtonWidget newTexturedButton(int x, int y, int width, int height, int hoveredVOffset, Identifier img, ButtonWidget.PressAction onPress) {
+	public static Button newTexturedButton(int x, int y, int width, int height, int hoveredVOffset, Identifier img, Button.OnPress onPress) {
 		return newTexturedButton(x, y, width, height, hoveredVOffset, img, onPress, null);
 	}
 
-	private static final Supplier<Reflection.MethodInvoker> CreativeInventoryScreen_getSelectedTab =
-			Reflection.getOptionalMethod(CreativeInventoryScreen.class, "method_2469", MethodType.methodType(int.class));
-	private static final Supplier<Reflection.FieldReference> ItemGroup_INVENTORY =
-			Reflection.getOptionalField(ItemGroup.class, "field_7918", "Lnet/minecraft/class_1761;");
-	private static final Supplier<Reflection.MethodInvoker> ItemGroup_getIndex =
-			Reflection.getOptionalMethod(ItemGroup.class, "method_7741", MethodType.methodType(int.class));
 	public static boolean isCreativeInventoryTabSelected() {
-		if (MainUtil.client.currentScreen instanceof CreativeInventoryScreen screen) {
-			return Version.<Boolean>newSwitch()
-					.range("1.19.3", null, screen::isInventoryTabSelected)
-					.range(null, "1.19.2", () -> // screen.getSelectedTab() == ItemGroup.INVENTORY.getIndex()
-							(int) CreativeInventoryScreen_getSelectedTab.get().invoke(screen) ==
-							(int) ItemGroup_getIndex.get().invoke(ItemGroup_INVENTORY.get().get(null)))
-					.get();
-		}
-		return false;
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> Keyboard_setRepeatEvents =
-			Reflection.getOptionalMethod(Keyboard.class, "method_1462", MethodType.methodType(void.class, boolean.class));
-	public static void setKeyboardRepeatEvents(boolean repeatEvents) {
-		Version.newSwitch()
-				.range("1.19.3", null, () -> {}) // Repeat events are now always on
-				.range(null, "1.19.2", () -> Keyboard_setRepeatEvents.get().invoke(MainUtil.client.keyboard, repeatEvents))
-				.run();
+		return MainUtil.client.gui.screen() instanceof CreativeModeInventoryScreen screen && screen.isInventoryOpen();
 	}
 
 	public static boolean isValidChar(char c) {
@@ -278,185 +163,78 @@ public class MVMisc {
 		return output.toString();
 	}
 
-	private static final Supplier<Reflection.MethodInvoker> Text_asString =
-			Reflection.getOptionalMethod(Text.class, "method_10851", MethodType.methodType(String.class));
-	public static String getContent(Text text) {
-		return Version.<String>newSwitch()
-				.range("1.19.0", null, () -> {
-					StringBuilder output = new StringBuilder();
-					text.getContent().visit(str -> {
-						output.append(str);
-						return Optional.empty();
-					});
-					return output.toString();
-				})
-				.range(null, "1.18.2", () -> Text_asString.get().invoke(text))
-				.get();
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> TooltipPositioner_getPosition =
-			Reflection.getOptionalMethod(() -> TooltipPositioner.class, () -> "method_47944", () ->
-			MethodType.methodType(Vector2ic.class, Screen.class, int.class, int.class, int.class, int.class));
-	public static Vector2ic getPosition(Object positioner, Screen screen, int x, int y, int width, int height) {
-		return Version.<Vector2ic>newSwitch()
-				.range("1.20.0", null, () -> ((TooltipPositioner) positioner).getPosition(
-						MainUtil.client.getWindow().getScaledWidth(), MainUtil.client.getWindow().getScaledHeight(), x, y, width, height))
-				.range("1.19.3", "1.19.4", () -> TooltipPositioner_getPosition.get().invoke(positioner, screen, x, y, width, height))
-				.get();
-	}
-
-	private static final Supplier<Class<?>> SuspiciousStewItem = Reflection.getOptionalClass("net.minecraft.class_1830");
-	private static final Supplier<Reflection.MethodInvoker> SuspiciousStewItem_addEffectsToStew =
-			Reflection.getOptionalMethod(SuspiciousStewItem, () -> "method_53209", () -> MethodType.methodType(void.class, ItemStack.class, List.class));
-	private static final Supplier<Reflection.MethodInvoker> SuspiciousStewItem_addEffectToStew =
-			Reflection.getOptionalMethod(SuspiciousStewItem, () -> "method_8021", () -> MethodType.methodType(void.class, ItemStack.class, StatusEffect.class, int.class));
-	public static void addEffectToStew(ItemStack item, StatusEffect effect, int duration) {
-		Version.newSwitch()
-				.range("1.20.5", null, () -> item.apply(MVComponentType.SUSPICIOUS_STEW_EFFECTS, new SuspiciousStewEffectsComponent(List.of()), effects -> effects.with(new StewEffect(Registries.STATUS_EFFECT.getEntry(effect), duration))))
-				.range("1.20.2", "1.20.4", () -> SuspiciousStewItem_addEffectsToStew.get().invoke(null, item, List.of(Reflection.newInstance(StewEffect.class, new Class<?>[] {StatusEffect.class, int.class}, effect, duration))))
-				.range(null, "1.20.1", () -> SuspiciousStewItem_addEffectToStew.get().invoke(null, item, effect, duration))
-				.run();
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> ClientPlayNetworkHandler_sendPacket =
-			Reflection.getOptionalMethod(ClientPlayNetworkHandler.class, "method_2883", MethodType.methodType(void.class, Packet.class));
-	public static void sendC2SPacket(Packet<?> packet) {
-		Version.newSwitch()
-				.range("1.20.2", null, () -> Objects.requireNonNull(MainUtil.client.getNetworkHandler()).sendPacket(packet))
-				.range(null, "1.20.1", () -> ClientPlayNetworkHandler_sendPacket.get().invoke(MainUtil.client.getNetworkHandler(), packet))
-				.run();
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> NbtIo_read =
-			Reflection.getOptionalMethod(NbtIo.class, "method_10627", MethodType.methodType(NbtCompound.class, DataInput.class));
-	private static final Supplier<Reflection.MethodInvoker> NbtIo_readCompressed =
-			Reflection.getOptionalMethod(NbtIo.class, "method_10629", MethodType.methodType(NbtCompound.class, InputStream.class));
-	private static final Supplier<Reflection.MethodInvoker> NbtIo_write =
-			Reflection.getOptionalMethod(NbtIo.class, "method_10628", MethodType.methodType(void.class, NbtCompound.class, DataOutput.class));
-	private static final Supplier<Reflection.MethodInvoker> NbtIo_writeCompressed =
-			Reflection.getOptionalMethod(NbtIo.class, "method_10634", MethodType.methodType(void.class, NbtCompound.class, OutputStream.class));
-	public static NbtCompound nbtInternal(Supplier<NbtCompound> newWrite, Supplier<NbtCompound> oldWrite) throws IOException {
-		try {
-			return Version.<NbtCompound>newSwitch()
-					.range("1.20.3", null, newWrite)
-					.range(null, "1.20.2", () -> {
-						try {
-							return oldWrite.get();
-						} catch (RuntimeException e) {
-							if (e.getCause() instanceof InvocationTargetException invocationException) {
-								if (invocationException.getCause() instanceof IOException ioException)
-									throw new UncheckedIOException(ioException);
-							}
-							throw e;
-						}
-					})
-					.get();
-		} catch (UncheckedIOException e) {
-			throw e.getCause();
-		}
-	}
-	public static void nbtInternal(Runnable newWrite, Runnable oldWrite) throws IOException {
-		nbtInternal(() -> {
-			newWrite.run();
-			return null;
-		}, () -> {
-			oldWrite.run();
-			return null;
+	public static String getContent(Component text) {
+		StringBuilder output = new StringBuilder();
+		text.getContents().visitUnbounded(str -> {
+			output.append(str);
+			return Optional.empty();
 		});
+		return output.toString();
 	}
-	public static NbtCompound readNbt(InputStream stream) throws IOException {
-		return nbtInternal(() -> {
-			try {
-				return NbtIo.readCompound(new DataInputStream(stream), NbtSizeTracker.ofUnlimitedBytes());
-			} catch (IOException e) {
-				throw new UncheckedIOException(e);
-			}
-		}, () -> NbtIo_read.get().invoke(null, new DataInputStream(stream)));
+
+	public static void addEffectToStew(ItemStack item, MobEffect effect, int duration) {
+		item.update(DataComponents.SUSPICIOUS_STEW_EFFECTS, new SuspiciousStewEffects(List.of()), effects -> effects.withEffectAdded(new Entry(BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect), duration)));
 	}
-	public static NbtCompound readCompressedNbt(InputStream stream) throws IOException {
-		return nbtInternal(() -> {
-			try {
-				return NbtIo.readCompressed(stream, NbtSizeTracker.ofUnlimitedBytes());
-			} catch (IOException e) {
-				throw new UncheckedIOException(e);
-			}
-		}, () -> NbtIo_readCompressed.get().invoke(null, stream));
+
+	public static void sendC2SPacket(Packet<?> packet) {
+		MainUtil.client.getConnection().send(packet);
 	}
-	public static void writeNbt(NbtCompound nbt, OutputStream stream) throws IOException {
-		nbtInternal(() -> {
-			try {
-				NbtIo.write(nbt, new DataOutputStream(stream));
-			} catch (IOException e) {
-				throw new UncheckedIOException(e);
-			}
-		}, () -> NbtIo_write.get().invoke(null, nbt, new DataOutputStream(stream)));
+
+	public static CompoundTag readNbt(InputStream stream) throws IOException {
+		return (CompoundTag) NbtIo.readAnyTag(new DataInputStream(stream), NbtAccounter.unlimitedHeap());
 	}
-	public static void writeCompressedNbt(NbtCompound nbt, OutputStream stream) throws IOException {
-		nbtInternal(() -> {
-			try {
-				NbtIo.writeCompressed(nbt, stream);
-			} catch (IOException e) {
-				throw new UncheckedIOException(e);
-			}
-		}, () -> NbtIo_writeCompressed.get().invoke(null, nbt, stream));
+	public static CompoundTag readCompressedNbt(InputStream stream) throws IOException {
+		return NbtIo.readCompressed(stream, NbtAccounter.unlimitedHeap());
 	}
-	public static NbtCompound readNbt(File file) throws IOException {
+	public static void writeNbt(CompoundTag nbt, OutputStream stream) throws IOException {
+		NbtIo.writeUnnamedTagWithFallback(nbt, new DataOutputStream(stream));
+	}
+	public static void writeCompressedNbt(CompoundTag nbt, OutputStream stream) throws IOException {
+		NbtIo.writeCompressed(nbt, stream);
+	}
+	public static CompoundTag readNbt(File file) throws IOException {
 		try (FileInputStream stream = new FileInputStream(file)) {
 			return readNbt(stream);
 		}
 	}
-	public static NbtCompound readCompressedNbt(File file) throws IOException {
-		try (FileInputStream stream = new FileInputStream(file)) {
-			return readCompressedNbt(stream);
-		}
-	}
-	public static void writeNbt(NbtCompound nbt, File file) throws IOException {
+	public static void writeNbt(CompoundTag nbt, File file) throws IOException {
 		try (FileOutputStream stream = new FileOutputStream(file)) {
 			writeNbt(nbt, stream);
 		}
 	}
-	public static void writeCompressedNbt(NbtCompound nbt, File file) throws IOException {
+	public static void writeCompressedNbt(CompoundTag nbt, File file) throws IOException {
 		try (FileOutputStream stream = new FileOutputStream(file)) {
 			writeCompressedNbt(nbt, stream);
 		}
 	}
 
 	public static String getClickEventActionName(ClickEvent.Action action) {
-		// Should be #getName() until 1.20.2 and #asString() at and after 1.20.3
-		// But this seems to be equivalent (at least currently)
-		return action.name().toLowerCase();
+		return action.getSerializedName();
 	}
 	public static String getHoverEventActionName(HoverEvent.Action action) {
-		// Should be #getName() until 1.20.2 and #asString() at and after 1.20.3
-		// But this seems to be equivalent (at least currently)
-		String str = action.toString();
-		return str.substring("<action ".length(), str.length() - ">".length());
+		return action.getSerializedName();
 	}
-	public static ClickEvent.Action getClickEventAction(String name) {
-		// Should be .byName() until 1.20.2 and doesn't have a clear replacement at and after 1.20.3
-		// But this seems to be equivalent (at least currently)
-		return ClickEvent.Action.valueOf(name.toUpperCase());
-	}
-	private static final Supplier<Reflection.MethodInvoker> HoverEvent$Action_contentsToJson =
-			Reflection.getOptionalMethod(HoverEvent.Action.class, "method_27669", MethodType.methodType(JsonElement.class, Object.class));
-	private static final Supplier<Reflection.MethodInvoker> HoverEvent_getValue =
-			Reflection.getOptionalMethod(HoverEvent.class, "method_27663", MethodType.methodType(Object.class, HoverEvent.Action.class));
 	public static JsonElement getHoverEventContentsJson(HoverEvent event) {
-		return Version.<JsonElement>newSwitch()
-				.range("1.20.3", null, () -> result(HoverEvent.CODEC.encodeStart(JsonOps.INSTANCE, event)).orElseThrow().getAsJsonObject().get("contents"))
-				.range(null, "1.20.2", () -> HoverEvent$Action_contentsToJson.get().invoke(event.getAction(), HoverEvent_getValue.get().invoke(event, event.getAction())))
-				.get();
+		JsonObject json = HoverEvent.CODEC.encodeStart(getJsonOps(), event).getOrThrow().getAsJsonObject();
+		if (event.action() == HoverEvent.Action.SHOW_TEXT)
+			return json.get("value");
+		json.remove("action");
+		return json;
 	}
-	private static final Supplier<Reflection.MethodInvoker> HoverEvent_fromJson =
-			Reflection.getOptionalMethod(HoverEvent.class, "method_27664", MethodType.methodType(HoverEvent.class, JsonObject.class));
-	public static HoverEvent getHoverEvent(JsonObject json) {
-		return Version.<HoverEvent>newSwitch()
-				.range("1.20.3", null, () -> result(HoverEvent.CODEC.parse(JsonOps.INSTANCE, json)).orElseThrow())
-				.range(null, "1.20.2", () -> (HoverEvent) HoverEvent_fromJson.get().invoke(null, json))
-				.get();
+	public static HoverEvent getHoverEvent(HoverEvent.Action action, JsonElement contents) {
+		JsonObject json;
+		if (action == HoverEvent.Action.SHOW_TEXT) {
+			json = new JsonObject();
+			json.add("value", contents);
+		} else
+			json = contents.getAsJsonObject();
+		json.addProperty("action", action.getSerializedName());
+		return HoverEvent.CODEC.parse(getJsonOps(), json).getOrThrow();
+	}
+	private static DynamicOps<JsonElement> getJsonOps() {
+		return DynamicRegistryManagerHolder.get().createSerializationContext(JsonOps.INSTANCE);
 	}
 
-	// Helper methods for 1.21.11 HoverEvent/ClickEvent record API
 	public static String getClickEventValue(ClickEvent event) {
 		if (event instanceof ClickEvent.RunCommand(String command)) return command;
 		if (event instanceof ClickEvent.SuggestCommand(String command)) return command;
@@ -467,377 +245,104 @@ public class MVMisc {
 		return "";
 	}
 
-	public static Text getHoverEventShowText(HoverEvent event) {
-		if (event instanceof HoverEvent.ShowText(Text value)) return value;
-		return TextInst.literal("");
+	public static void setCursor(EditBox textField, int cursor) {
+		textField.moveCursorTo(cursor, false);
 	}
 
-	public static HoverEvent.EntityContent getHoverEventShowEntity(HoverEvent event) {
-		if (event instanceof HoverEvent.ShowEntity(HoverEvent.EntityContent entity)) return entity;
+	public static char getChar(ChatFormatting formatting) {
+		return formatting.toString().charAt(1);
+	}
+	public static String getName(ChatFormatting formatting) {
+		return formatting.name().toLowerCase(Locale.ROOT);
+	}
+	public static ChatFormatting getFormattingByName(String name) {
+		for (ChatFormatting formatting : ChatFormatting.values()) {
+			if (getName(formatting).equals(name))
+				return formatting;
+		}
 		return null;
 	}
-
-	private static final Supplier<Reflection.MethodInvoker> Tessellator_getBuffer =
-			Reflection.getOptionalMethod(Tessellator.class, "method_1349", MethodType.methodType(BufferBuilder.class));
-	private static final Supplier<Reflection.MethodInvoker> BufferBuilder_begin =
-			Reflection.getOptionalMethod(BufferBuilder.class, "method_1328", MethodType.methodType(void.class, VertexFormat.DrawMode.class, VertexFormat.class));
-	private static final Supplier<Reflection.MethodInvoker> RenderSystem_setShader =
-			Reflection.getOptionalMethod(RenderSystem.class, "setShader", MethodType.methodType(void.class, Supplier.class));
-	public static VertexConsumer beginDrawingShader(MatrixStack matrices, MVShaderAndLayer shader) {
-        // Shaders are stubbed out in 1.21.11
-        return Version.<VertexConsumer>newSwitch()
-				// 1.21.11: shader system redesigned
-				.range("1.21.11", null, NoOpVertexConsumer::new)
-				.range("1.20.0", "1.21.10", () -> MVDrawableHelper.getVertexConsumerProvider().getBuffer(shader.layer()))
-				.range(null, "1.19.4", () -> {
-					RenderSystem_setShader.get().invoke(null, (Supplier<ShaderProgram>) () -> shader.shader().shader);
-					BufferBuilder builder = Tessellator_getBuffer.get().invoke(Tessellator.getInstance());
-					BufferBuilder_begin.get().invoke(builder, shader.layer().getDrawMode(), shader.layer().getVertexFormat());
-					return builder;
-				})
-				.get();
+	public static boolean isColor(ChatFormatting formatting) {
+		return TextColor.fromLegacyFormat(formatting) != null;
+	}
+	public static int getColor(ChatFormatting formatting) {
+		return TextColor.fromLegacyFormat(formatting).getValue();
 	}
 
-	// No-op vertex consumer for stubbed shader system
-	private static class NoOpVertexConsumer implements VertexConsumer {
-		@Override public VertexConsumer vertex(float x, float y, float z) { return this; }
-		@Override public VertexConsumer color(int red, int green, int blue, int alpha) { return this; }
-		@Override public VertexConsumer color(int color) { return this; }
-		@Override public VertexConsumer texture(float u, float v) { return this; }
-		@Override public VertexConsumer overlay(int u, int v) { return this; }
-		@Override public VertexConsumer light(int u, int v) { return this; }
-		@Override public VertexConsumer normal(float x, float y, float z) { return this; }
-		@Override public VertexConsumer lineWidth(float width) { return this; }
+	/**
+	 * @return The components added (present) and removed (empty) by the patch
+	 */
+	public static Map<DataComponentType<?>, Optional<?>> getComponentChanges(DataComponentPatch patch) {
+		Map<DataComponentType<?>, Optional<?>> output = new LinkedHashMap<>();
+		DataComponentPatch.SplitResult split = patch.split();
+		for (TypedDataComponent<?> component : split.added())
+			output.put(component.type(), Optional.of(component.value()));
+		for (DataComponentType<?> type : split.removed())
+			output.put(type, Optional.empty());
+		return output;
+	}
+	public static boolean hasComponentChange(DataComponentPatch patch, DataComponentType<?> type) {
+		return getComponentChanges(patch).containsKey(type);
 	}
 
-	private static final Supplier<Reflection.MethodInvoker> BufferBuilder_end_void =
-			Reflection.getOptionalMethod(BufferBuilder.class, "method_1326", MethodType.methodType(void.class));
-	private static final Supplier<Class<?>> BufferBuilder$BuiltBuffer =
-			Reflection.getOptionalClass("net.minecraft.class_287$class_7433");
-	private static final Supplier<Reflection.MethodInvoker> BufferBuilder_end_BuiltBuffer =
-			Reflection.getOptionalMethod(() -> BufferBuilder.class, () -> "method_1326", () -> MethodType.methodType(BufferBuilder$BuiltBuffer.get()));
-	public static void endDrawingShader(MatrixStack matrices, VertexConsumer vertexConsumer) {
-		Version.newSwitch()
-				// 1.21.11: shader system redesigned
-				.range("1.21.11", null, () -> {})
-				.range("1.20.0", "1.21.10", () -> MVDrawableHelper.getVertexConsumerProvider().draw())
-				.range("1.19.0", "1.19.4", () -> {
-					Object builtBuffer = BufferBuilder_end_BuiltBuffer.get().invoke(vertexConsumer);
-					// BufferRenderer.drawWithGlobalProgram removed, use reflection
-					try {
-						Class<?> bufferRendererClass = Class.forName("net.minecraft.client.render.BufferRenderer");
-						java.lang.reflect.Method method = bufferRendererClass.getMethod("method_43433", BufferBuilder$BuiltBuffer.get());
-						method.invoke(null, builtBuffer);
-					} catch (Exception e) {
-						throw new RuntimeException("Failed to call BufferRenderer.drawWithGlobalProgram", e);
-					}
-				})
-				.range(null, "1.18.2", () -> {
-					BufferBuilder_end_void.get().invoke(vertexConsumer);
-					// BufferRenderer.draw removed, use reflection
-					try {
-						Class<?> bufferRendererClass = Class.forName("net.minecraft.client.render.BufferRenderer");
-						java.lang.reflect.Method method = bufferRendererClass.getMethod("method_1309", BufferBuilder.class);
-						method.invoke(null, vertexConsumer);
-					} catch (Exception e) {
-						throw new RuntimeException("Failed to call BufferRenderer.draw", e);
-					}
-				})
-				.run();
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> TextFieldWidget_setCursor =
-			Reflection.getOptionalMethod(TextFieldWidget.class, "method_1883", MethodType.methodType(void.class, int.class));
-	public static void setCursor(TextFieldWidget textField, int cursor) {
-		Version.newSwitch()
-				.range("1.20.2", null, () -> textField.setCursor(cursor, false))
-				.range(null, "1.20.1", () -> TextFieldWidget_setCursor.get().invoke(textField, cursor))
-				.run();
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> BlockRenderManager_renderBlock =
-			Reflection.getOptionalMethod(BlockRenderManager.class, "method_3355", MethodType.methodType(boolean.class, BlockState.class, BlockPos.class, BlockRenderView.class, MatrixStack.class, VertexConsumer.class, boolean.class, java.util.Random.class));
-	// 1.21.11: renderBlock takes List<BlockModelPart> instead of Random
-	public static void renderBlock(BlockRenderManager renderer, BlockState state, BlockPos pos, BlockRenderView world, MatrixStack matrices, VertexConsumer vertexConsumer, boolean cull) {
-		renderer.renderBlock(state, pos, world, matrices, vertexConsumer, cull, java.util.Collections.emptyList());
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> SpawnEggItem_getEntityType_NbtCompound =
-			Reflection.getOptionalMethod(SpawnEggItem.class, "method_8015", MethodType.methodType(EntityType.class, NbtCompound.class));
-	private static final Supplier<Reflection.MethodInvoker> SpawnEggItem_getEntityType_ItemStack =
-			Reflection.getOptionalMethod(SpawnEggItem.class, "method_8015", MethodType.methodType(EntityType.class, ItemStack.class));
 	public static EntityType<?> getEntityType(ItemStack item) {
-		SpawnEggItem spawnEggItem = (SpawnEggItem) item.getItem();
-		return Version.<EntityType<?>>newSwitch()
-				// 1.21.11: getEntityType(ItemStack)
-				.range("1.21.11", null, () -> spawnEggItem.getEntityType(item))
-				.range("1.21.4", "1.21.10", () -> {
-					// 1.21.4-1.21.10: getEntityType(WrapperLookup, ItemStack) - use reflection
-					try {
-						java.lang.reflect.Method method = SpawnEggItem.class.getMethod("getEntityType",
-							net.minecraft.registry.RegistryWrapper.WrapperLookup.class, ItemStack.class);
-						return (EntityType<?>) method.invoke(spawnEggItem, DynamicRegistryManagerHolder.get(), item);
-					} catch (Exception e) {
-						throw new RuntimeException("Failed to call SpawnEggItem.getEntityType", e);
-					}
-				})
-				.range("1.20.5", "1.21.3", () -> SpawnEggItem_getEntityType_ItemStack.get().invoke(spawnEggItem, item))
-				.range(null, "1.20.4", () -> SpawnEggItem_getEntityType_NbtCompound.get().invoke(spawnEggItem, item.manager$getNbt()))
-				.get();
+		return TypedEntityData.getType(item);
 	}
 
-	public static StatusEffectInstance newStatusEffectInstance(StatusEffect effect, int duration) {
-		return Version.<StatusEffectInstance>newSwitch()
-				.range("1.20.5", null, () -> new StatusEffectInstance(Registries.STATUS_EFFECT.getEntry(effect), duration))
-				.range(null, "1.20.4", () -> Reflection.newInstance(StatusEffectInstance.class, new Class<?>[] {StatusEffect.class, int.class}, effect, duration))
-				.get();
+	public static MobEffectInstance newStatusEffectInstance(MobEffect effect, int duration) {
+		return new MobEffectInstance(BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect), duration);
 	}
-	public static StatusEffectInstance newStatusEffectInstance(StatusEffect effect, int duration, int amplifier, boolean ambient, boolean showParticles, boolean showIcon) {
-		return Version.<StatusEffectInstance>newSwitch()
-				.range("1.20.5", null, () -> new StatusEffectInstance(Registries.STATUS_EFFECT.getEntry(effect), duration, amplifier, ambient, showParticles, showIcon))
-				.range(null, "1.20.4", () -> Reflection.newInstance(StatusEffectInstance.class, new Class<?>[] {StatusEffect.class, int.class, int.class, boolean.class, boolean.class, boolean.class}, effect, duration, amplifier, ambient, showParticles, showIcon))
-				.get();
+	public static MobEffectInstance newStatusEffectInstance(MobEffect effect, int duration, int amplifier, boolean ambient, boolean showParticles, boolean showIcon) {
+		return new MobEffectInstance(BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect), duration, amplifier, ambient, showParticles, showIcon);
 	}
 
-	private static final Supplier<Reflection.MethodInvoker> StatusEffectInstance_getEffectType =
-			Reflection.getOptionalMethod(StatusEffectInstance.class, "method_5579", MethodType.methodType(StatusEffect.class));
-	public static StatusEffect getEffectType(StatusEffectInstance effect) {
-		return Version.<StatusEffect>newSwitch()
-				.range("1.20.5", null, () -> effect.getEffectType().value())
-				.range(null, "1.20.4", () -> StatusEffectInstance_getEffectType.get().invoke(effect))
-				.get();
+	public static MobEffect getEffectType(MobEffectInstance effect) {
+		return effect.getEffect().value();
 	}
 
-	public static BookScreen.Contents getBookContents(List<Text> pages) {
-		if (NBTManagers.COMPONENTS_EXIST)
-			return new BookScreen.Contents(pages);
-
-		return (BookScreen.Contents) Proxy.newProxyInstance(MVMisc.class.getClassLoader(),
-				new Class<?>[] {BookScreen.Contents.class}, (obj, method, args) -> {
-			if (method.getName().equals("method_17560")) // getPageCount
-				return pages.size();
-			if (method.getName().equals("method_17561")) // getPageUnchecked
-				return (StringVisitable) pages.get((int) args[0]);
-
-			if (method.getName().equals("method_17563")) { // default getPage
-				int index = (int) args[0];
-				return (index >= 0 && index < pages.size() ? pages.get(index) : StringVisitable.EMPTY);
-			}
-
-			throw new IllegalArgumentException("Unknown method: " + method);
-		});
+	public static BookViewScreen.BookAccess getBookContents(List<Component> pages) {
+		return new BookViewScreen.BookAccess(pages);
 	}
 
-	public static boolean isWrittenBookContents(BookScreen.Contents contents) {
-		return Version.<Boolean>newSwitch()
-				.range("1.20.5", null, () -> MixinLink.WRITTEN_BOOK_CONTENTS.getIfPresent(contents) != null)
-				.range(null, "1.20.4", () -> Reflection.getClass("net.minecraft.class_3872$class_3933").isInstance(contents))
-				.get();
+	public static boolean isWrittenBookContents(BookViewScreen.BookAccess contents) {
+		return MixinLink.WRITTEN_BOOK_CONTENTS.getIfPresent(contents) != null;
 	}
 
-	private static final Supplier<Class<?>> SystemToast$Type = Reflection.getOptionalClass("net.minecraft.class_370$class_371");
-	private static final Object SystemToast$Type_PACK_LOAD_FAILURE =
-			Version.<Object>newSwitch()
-					.range("1.20.3", null, () -> null)
-					.range(null, "1.20.2", () -> Reflection.getField(SystemToast$Type.get(), "field_21809", "Lnet/minecraft/class_370$class_371;").get(null))
-					.get();
-	public static void showToast(Text title, Text description) {
-		MainUtil.client.getToastManager().add(Version.<SystemToast>newSwitch()
-				.range("1.20.3", null, () -> new SystemToast(SystemToast.Type.PACK_LOAD_FAILURE, title, description))
-				.range(null, "1.20.2", () -> Reflection.newInstance(SystemToast.class,
-						new Class<?>[] {SystemToast$Type.get(), Text.class, Text.class},
-						SystemToast$Type_PACK_LOAD_FAILURE, title, description))
-				.get());
+	public static void showToast(Component title, Component description) {
+		MainUtil.client.gui.toastManager().addToast(new SystemToast(SystemToast.SystemToastId.PACK_LOAD_FAILURE, title, description));
 	}
 
-	private static final Supplier<Reflection.MethodInvoker> ParentElement_setInitialFocus =
-			Reflection.getOptionalMethod(ParentElement.class, "method_20085", MethodType.methodType(void.class, Element.class));
-	public static void setInitialFocus(Screen screen, Element element, Consumer<Element> superCall) {
-		Version.newSwitch()
-				.range("1.19.4", null, () -> {
-					superCall.accept(element);
-					screen.setFocused(element);
-				})
-				.range(null, "1.19.3", () -> ParentElement_setInitialFocus.get().invoke(screen, element))
-				.run();
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> VertexConsumer_next =
-			Reflection.getOptionalMethod(VertexConsumer.class, "method_1344", MethodType.methodType(void.class));
-	public static void nextVertex(VertexConsumer vertexConsumer) {
-		Version.newSwitch()
-				.range("1.21.0", null, () -> {})
-				.range(null, "1.20.6", () -> VertexConsumer_next.get().invoke(vertexConsumer))
-				.run();
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> VertexConsumer_vertex =
-			Reflection.getOptionalMethod(VertexConsumer.class, "method_22912", MethodType.methodType(VertexConsumer.class, double.class, double.class, double.class));
-	public static VertexConsumer startVertex(VertexConsumer vertexConsumer, double x, double y, double z) {
-		return Version.<VertexConsumer>newSwitch()
-				.range("1.21.0", null, () -> vertexConsumer.vertex((float) x, (float) y, (float) z))
-				.range(null, "1.20.6", () -> VertexConsumer_vertex.get().invoke(vertexConsumer, x, y, z))
-				.get();
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> MinecraftClient_getTickDelta =
-			Reflection.getOptionalMethod(MinecraftClient.class, "method_1488", MethodType.methodType(float.class));
-	public static float getTickDelta() {
-		return Version.<Float>newSwitch()
-				// 1.21.11: getTickDelta() -> getTickProgress()
-				.range("1.21.11", null, () -> MainUtil.client.getRenderTickCounter().getTickProgress(true))
-				.range("1.21.0", "1.21.10", () -> {
-					// Use reflection for versions with getTickDelta
-					try {
-						java.lang.reflect.Method method = net.minecraft.client.render.RenderTickCounter.class.getMethod("getTickDelta", boolean.class);
-						return (Float) method.invoke(MainUtil.client.getRenderTickCounter(), true);
-					} catch (Exception e) {
-						return MainUtil.client.getRenderTickCounter().getTickProgress(true);
-					}
-				})
-				.range(null, "1.20.6", () -> MinecraftClient_getTickDelta.get().invoke(MainUtil.client))
-				.get();
-	}
-
-	public static EquipmentSlot getEquipmentSlot(EquipmentSlot.Type type, int entityId) {
-		for (EquipmentSlot slot : EquipmentSlot.values()) {
-			if (slot.getType() == type && slot.getEntitySlotId() == entityId)
-				return slot;
-		}
-		throw new IllegalArgumentException("Unknown equipment slot: type=" + type + ", entityId=" + entityId);
+	public static void setInitialFocus(Screen screen, GuiEventListener element, Consumer<GuiEventListener> superCall) {
+		superCall.accept(element);
+		screen.setFocused(element);
 	}
 
 	public static void onRegistriesLoad(Runnable callback) {
-		Version.newSwitch()
-				.range("1.20.5", null, () -> DynamicRegistryManagerHolder.onDefaultManagerLoad(callback))
-				.range(null, "1.20.4", callback)
-				.run();
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> VertexConsumer_light =
-			Reflection.getOptionalMethod(VertexConsumer.class, "method_22916", MethodType.methodType(VertexConsumer.class, int.class));
-	public static void setVertexLight(VertexConsumer vertexConsumer, int uv) {
-		Version.newSwitch()
-				.range("1.21.0", null, () -> vertexConsumer.light(uv))
-				.range(null, "1.20.6", () -> VertexConsumer_light.get().invoke(vertexConsumer, uv))
-				.run();
+		DynamicRegistryManagerHolder.onDefaultManagerLoad(callback);
 	}
 
 	public static <T> T withDefaultRegistryManager(Supplier<T> callback) {
-		if (NBTManagers.COMPONENTS_EXIST)
-			return DynamicRegistryManagerHolder.withDefaultManager(callback);
-		return callback.get();
+		return DynamicRegistryManagerHolder.withDefaultManager(callback);
 	}
-	public static void withDefaultRegistryManager(Runnable callback) {
-		if (NBTManagers.COMPONENTS_EXIST)
-			DynamicRegistryManagerHolder.withDefaultManager(callback);
-		else
-			callback.run();
+	public static CommandSourceStack getCommandSource(Entity entity) {
+		return new CommandSourceStack(
+						CommandSource.NULL, entity.position(), entity.getRotationVector(), null, PermissionSet.NO_PERMISSIONS, null, entity);
 	}
 
-	private static final Supplier<Reflection.MethodInvoker> TooltipComponent_getHeight =
-			Reflection.getOptionalMethod(TooltipComponent.class, "method_32661", MethodType.methodType(int.class));
-	public static int getTooltipComponentHeight(TooltipComponent line) {
-		return Version.<Integer>newSwitch()
-				.range("1.21.2", null, () -> line.getHeight(MainUtil.client.textRenderer))
-				.range(null, "1.21.1", () -> TooltipComponent_getHeight.get().invoke(line))
-				.get();
+	public static ProfilerFiller getProfiler() {
+		return Profiler.get();
 	}
 
-	private static final Supplier<Reflection.MethodInvoker> Entity_getCommandSource =
-			Reflection.getOptionalMethod(Entity.class, "method_5671", MethodType.methodType(ServerCommandSource.class));
-	public static ServerCommandSource getCommandSource(Entity entity) {
-		return Version.<ServerCommandSource>newSwitch()
-				// 1.21.11: getPos() -> getEntityPos(), constructor takes PermissionPredicate
-				.range("1.21.11", null, () -> new ServerCommandSource(
-						CommandOutput.DUMMY, entity.getEntityPos(), entity.getRotationClient(), null, PermissionPredicate.NONE,
-						entity.getName().getString(), entity.getDisplayName(), null, entity))
-				.range("1.21.2", "1.21.10", () -> {
-					// Use reflection for getPos in older versions and constructor with int permission level
-					try {
-						java.lang.reflect.Method method = Entity.class.getMethod("getPos");
-						Vec3d pos = (Vec3d) method.invoke(entity);
-						return Reflection.newInstance(ServerCommandSource.class,
-								new Class<?>[] {CommandOutput.class, Vec3d.class, net.minecraft.util.math.Vec2f.class,
-									net.minecraft.server.world.ServerWorld.class, int.class, String.class, Text.class,
-									net.minecraft.server.MinecraftServer.class, Entity.class},
-								CommandOutput.DUMMY, pos, entity.getRotationClient(), null, 0,
-								entity.getName().getString(), entity.getDisplayName(), null, entity);
-					} catch (Exception e) {
-						throw new RuntimeException("Failed to create ServerCommandSource", e);
-					}
-				})
-				.range(null, "1.21.1", () -> Entity_getCommandSource.get().invoke(entity))
-				.get();
+	public static PotionContents newPotionContentsComponent(Optional<Holder<Potion>> potion, Optional<Integer> customColor, List<MobEffectInstance> customEffects) {
+		return new PotionContents(potion, customColor, customEffects, Optional.empty());
 	}
 
-	private static final Supplier<Reflection.MethodInvoker> MinecraftClient_getProfiler =
-			Reflection.getOptionalMethod(MinecraftClient.class, "method_16011", MethodType.methodType(Profiler.class));
-	public static Profiler getProfiler() {
-		return Version.<Profiler>newSwitch()
-				.range("1.21.2", null, Profilers::get)
-				.range(null, "1.21.1", () -> MinecraftClient_getProfiler.get().invoke(MainUtil.client))
-				.get();
-	}
-
-	public static PotionContentsComponent newPotionContentsComponent(Optional<RegistryEntry<Potion>> potion, Optional<Integer> customColor, List<StatusEffectInstance> customEffects) {
-		return Version.<PotionContentsComponent>newSwitch()
-				.range("1.21.2", null, () -> new PotionContentsComponent(potion, customColor, customEffects, Optional.empty()))
-				.range(null, "1.21.1", () -> Reflection.newInstance(PotionContentsComponent.class, new Class<?>[] {Optional.class, Optional.class, List.class}, potion, customColor, customEffects))
-				.get();
-	}
-
-	private static final Supplier<Reflection.MethodInvoker> EntityRenderManager_render =
-			Reflection.getOptionalMethod(EntityRenderManager.class, "method_3954", MethodType.methodType(void.class, Entity.class, double.class, double.class, double.class, float.class, float.class, MatrixStack.class, VertexConsumerProvider.class, int.class));
-	public static void renderEntity(EntityRenderManager dispatcher, Entity entity, double x, double y, double z, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light) {
-		Version.newSwitch()
-				// 1.21.11: render API uses EntityRenderState, stubbed out
-				.range("1.21.11", null, () -> {
-				})
-				.range("1.21.2", "1.21.10", () -> {
-					// Use reflection for 1.21.2-1.21.10
-					try {
-						java.lang.reflect.Method method = EntityRenderManager.class.getMethod("render",
-							Entity.class, double.class, double.class, double.class, float.class,
-							MatrixStack.class, VertexConsumerProvider.class, int.class);
-						method.invoke(dispatcher, entity, x, y, z, tickDelta, matrices, vertexConsumers, light);
-					} catch (Exception e) {
-						// Ignore render errors
-					}
-				})
-				.range(null, "1.21.1", () -> EntityRenderManager_render.get().invoke(dispatcher, entity, x, y, z, yaw, tickDelta, matrices, vertexConsumers, light))
-				.run();
-	}
-
-	// 1.21.11: BlockItem.setBlockEntityData() takes NbtWriteView
-	@SuppressWarnings({"unchecked", "rawtypes"})
 	public static void addBlockEntityNbtWithoutXYZ(ItemStack item, BlockEntity entity) {
-		// Get the block entity's NBT using NBTManagers for version compatibility
-		NbtCompound blockEntityTag = NBTManagers.BLOCK_ENTITY.trySerialize(entity).value().orElse(new NbtCompound());
-		blockEntityTag.remove("x");
-		blockEntityTag.remove("y");
-		blockEntityTag.remove("z");
-
-		// Set the block entity data component directly
-		ComponentType componentType =
-			(ComponentType) MVComponentType.BLOCK_ENTITY_DATA.getInternalValue();
-
-		Version.newSwitch()
-				.range("1.21.11", null, () -> {
-					// 1.21.11: BLOCK_ENTITY_DATA uses TypedEntityData
-					net.minecraft.block.entity.BlockEntityType<?> blockEntityType = entity.getType();
-					item.set(componentType, net.minecraft.entity.TypedEntityData.create(blockEntityType, blockEntityTag));
-				})
-				.range(null, "1.21.10", () -> {
-					item.set(componentType, net.minecraft.component.type.NbtComponent.of(blockEntityTag));
-				})
-				.run();
-		item.applyComponentsFrom(entity.createComponentMap());
-	}
-
-	// 1.21.11: BlockEntityRenderer uses render state, stubbed out
-	public static <T extends BlockEntity> boolean renderBlockEntity(BlockEntityRenderManager dispatcher, T entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider provider) {
-		return true;
+		TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, DynamicRegistryManagerHolder.get());
+		entity.saveCustomOnly(output);
+		entity.removeComponentsFromTag(output);
+		BlockItem.setBlockEntityData(item, entity.getType(), output);
+		item.applyComponents(entity.collectComponents());
 	}
 
 	public static int scaleRgb(int argb, double scale) {
@@ -848,183 +353,71 @@ public class MVMisc {
 		return new Color(r, g, b, color.getAlpha()).getRGB();
 	}
 
-	public static CreativeInventoryScreen newCreativeInventoryScreen(ClientPlayerEntity player) {
-		return Version.<CreativeInventoryScreen>newSwitch()
-				.range("1.21.0", null, () -> new CreativeInventoryScreen(
-						player, player.networkHandler.getEnabledFeatures(), MainUtil.client.options.getOperatorItemsTab().getValue()))
-				.range("1.19.3", "1.20.6", () -> Reflection.newInstance(CreativeInventoryScreen.class,
-						new Class<?>[] {PlayerEntity.class, FeatureSet.class, boolean.class},
-						player, player.networkHandler.getEnabledFeatures(), MainUtil.client.options.getOperatorItemsTab().getValue()))
-				.range(null, "1.19.2", () -> Reflection.newInstance(CreativeInventoryScreen.class,
-						new Class<?>[] {PlayerEntity.class},
-						player))
-				.get();
+	public static CreativeModeInventoryScreen newCreativeInventoryScreen(LocalPlayer player) {
+		return new CreativeModeInventoryScreen(
+						player, player.connection.enabledFeatures(), MainUtil.client.options.operatorItemsTab().get());
 	}
 
-	private static final Supplier<Reflection.MethodInvoker> Item_getName =
-			Reflection.getOptionalMethod(Item.class, "method_7848", MethodType.methodType(Text.class));
-	public static Text getName(Item item) {
-		return Version.<Text>newSwitch()
-				.range("1.21.2", null, () -> item.getName())
-				.range(null, "1.21.1", () -> Item_getName.get().invoke(item))
-				.get();
+	public static Component getName(Item item) {
+		return item.getName(new ItemStack(item));
 	}
 
 	public static boolean isSignItem(Item item) {
-		if (item instanceof SignItem)
-			return true;
-		return Version.<Boolean>newSwitch()
-				.range("1.20.0", null, () -> false)
-				.range("1.19.3", "1.19.4", () -> item instanceof HangingSignItem)
-				.range(null, "1.19.2", () -> false)
-				.get();
+		return item instanceof BlockItem blockItem && blockItem.getBlock() instanceof SignBlock;
 	}
 
-	private static final Supplier<Reflection.MethodInvoker> DataResult_result =
-			Reflection.getOptionalMethod(DataResult.class, "result", MethodType.methodType(Optional.class));
-	public static <T> Optional<T> result(DataResult<T> result) {
-		return Version.<Optional<T>>newSwitch()
-				.range("1.20.5", null, result::result)
-				.range(null, "1.20.4", () -> DataResult_result.get().invoke(result))
-				.get();
-	}
-
-	// 1.21.11: Screen.hasControlDown/hasShiftDown/hasAltDown removed
 	public static boolean hasControlDown() {
-		long windowHandle = MainUtil.client.getWindow().getHandle();
-		return org.lwjgl.glfw.GLFW.glfwGetKey(windowHandle, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_CONTROL) == org.lwjgl.glfw.GLFW.GLFW_PRESS ||
-				org.lwjgl.glfw.GLFW.glfwGetKey(windowHandle, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+		return MainUtil.client.hasControlDown();
 	}
 
 	public static boolean hasShiftDown() {
-		long windowHandle = MainUtil.client.getWindow().getHandle();
-		return org.lwjgl.glfw.GLFW.glfwGetKey(windowHandle, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT) == org.lwjgl.glfw.GLFW.GLFW_PRESS ||
-				org.lwjgl.glfw.GLFW.glfwGetKey(windowHandle, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+		return MainUtil.client.hasShiftDown();
 	}
 
 	public static boolean hasAltDown() {
-		long windowHandle = MainUtil.client.getWindow().getHandle();
-		return org.lwjgl.glfw.GLFW.glfwGetKey(windowHandle, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_ALT) == org.lwjgl.glfw.GLFW.GLFW_PRESS ||
-				org.lwjgl.glfw.GLFW.glfwGetKey(windowHandle, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_ALT) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+		return MainUtil.client.hasAltDown();
 	}
 
-	// 1.21.11: Screen.isSelectAll/isCopy/isPaste/isCut removed
-	public static boolean isSelectAll(int keyCode) {
-		return keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_A && hasControlDown();
-	}
-
-	public static boolean isCopy(int keyCode) {
-		return keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_C && hasControlDown();
-	}
-
-	public static boolean isPaste(int keyCode) {
-		return keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_V && hasControlDown();
-	}
-
-	public static boolean isCut(int keyCode) {
-		return keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_X && hasControlDown();
-	}
-
-	// 1.21.11: ClickEvent is interface with record implementations
+	/**
+	 * @throws IllegalArgumentException If the value isn't valid for the action
+	 */
 	public static ClickEvent createClickEvent(ClickEvent.Action action, String value) {
 		return switch (action) {
-			case OPEN_URL -> new ClickEvent.OpenUrl(java.net.URI.create(value));
+			case OPEN_URL -> {
+				try {
+					yield new ClickEvent.OpenUrl(Util.parseAndValidateUntrustedUri(value));
+				} catch (URISyntaxException e) {
+					throw new IllegalArgumentException("Invalid URL: " + value, e);
+				}
+			}
 			case OPEN_FILE -> new ClickEvent.OpenFile(value);
 			case RUN_COMMAND -> new ClickEvent.RunCommand(value);
 			case SUGGEST_COMMAND -> new ClickEvent.SuggestCommand(value);
-			case CHANGE_PAGE -> new ClickEvent.ChangePage(Integer.parseInt(value));
+			case CHANGE_PAGE -> {
+				int page = Integer.parseInt(value);
+				if (page < 1)
+					throw new IllegalArgumentException("Invalid page: " + value);
+				yield new ClickEvent.ChangePage(page);
+			}
 			case COPY_TO_CLIPBOARD -> new ClickEvent.CopyToClipboard(value);
-			default -> throw new IllegalArgumentException("Unknown ClickEvent.Action: " + action);
+			default -> throw new IllegalArgumentException("Unsupported click event: " + action);
 		};
 	}
 
-	// 1.21.11: ProfileComponent is abstract with Static and Dynamic implementations
-	// For name-only profiles, use ProfileComponent.Dynamic to avoid including a random UUID
-	// For full profiles with UUID, use ProfileComponent.ofStatic(GameProfile)
-	public static ProfileComponent createProfileComponent(Optional<String> name, Optional<UUID> uuid, com.mojang.authlib.properties.PropertyMap properties) {
-		// If no UUID is provided and no properties, create a Dynamic profile (name-only)
-		// This allows Minecraft to resolve the profile by name
-		if (uuid.isEmpty() && (properties == null || properties.isEmpty())) {
-			// Use ProfileComponent.ofDynamic(String) factory method for name-only lookup
-			return ProfileComponent.ofDynamic(name.orElse(null));
-		}
-
-		// For profiles with UUID and/or properties, create a Static profile with GameProfile
-		UUID actualUuid = uuid.orElseGet(UUID::randomUUID);
-		com.mojang.authlib.GameProfile gameProfile = createGameProfileWithProperties(actualUuid, name.orElse(null), properties);
-		return ProfileComponent.ofStatic(gameProfile);
+	public static void triggerButtonPress(Button button) {
+		button.onPress(new MouseButtonEvent(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0,
+				new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)));
 	}
 
-	// 1.21.11: GameProfile.properties() returns immutable map, use 3-arg constructor
-	public static com.mojang.authlib.GameProfile createGameProfileWithProperties(
-			UUID uuid, String name, com.mojang.authlib.properties.PropertyMap properties) {
-		try {
-			java.lang.reflect.Constructor<com.mojang.authlib.GameProfile> constructor =
-					com.mojang.authlib.GameProfile.class.getConstructor(UUID.class, String.class, com.mojang.authlib.properties.PropertyMap.class);
-			// 1.21.11: PropertyMap(Multimap) constructor
-			com.mojang.authlib.properties.PropertyMap props = properties != null ? properties :
-					new com.mojang.authlib.properties.PropertyMap(com.google.common.collect.LinkedHashMultimap.create());
-			return constructor.newInstance(uuid, name, props);
-		} catch (NoSuchMethodException e) {
-			com.mojang.authlib.GameProfile profile = new com.mojang.authlib.GameProfile(uuid, name);
-			if (properties != null && !properties.isEmpty()) {
-				try {
-					profile.properties().putAll(properties);
-				} catch (UnsupportedOperationException ex) {}
-			}
-			return profile;
-		} catch (Exception e) {
-			return new com.mojang.authlib.GameProfile(uuid, name);
-		}
+	public static Style withFont(Style style, Identifier font) {
+		return style.withFont(font == null ? null : new FontDescription.Resource(font));
 	}
 
-	public static ProfileComponent createProfileComponentFromGameProfile(com.mojang.authlib.GameProfile profile) {
-		return ProfileComponent.ofStatic(profile);
-	}
-
-	// Get the name from ProfileComponent (works with both Static and Dynamic implementations)
-	public static Optional<String> getProfileComponentName(ProfileComponent profile) {
-		return profile.getName();
-	}
-
-	// Get the GameProfile from ProfileComponent
-	public static com.mojang.authlib.GameProfile getProfileComponentGameProfile(ProfileComponent profile) {
-		return profile.getGameProfile();
-	}
-
-	// 1.21.11: ButtonWidget.onPress() takes AbstractInput
-	public static void triggerButtonPress(ButtonWidget button) {
-		net.minecraft.client.input.MouseInput mouseInput = new net.minecraft.client.input.MouseInput(org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1, 0);
-		button.onPress(new Click(button.getX() + (double) button.getWidth() / 2, button.getY() + (double) button.getHeight() / 2, mouseInput));
-	}
-
-	// 1.21.11: Style.withFont() takes StyleSpriteSource instead of Identifier
-	public static net.minecraft.text.Style withFont(net.minecraft.text.Style style, Identifier font) {
-		if (font == null) {
-			return style.withFont(null);
-		}
-		return style.withFont(new StyleSpriteSource.Font(font));
-	}
-
-	// 1.21.11: Style.getFont() returns StyleSpriteSource
-	public static Identifier getFontIdentifier(net.minecraft.text.Style style) {
-		StyleSpriteSource fontSource = style.getFont();
-		if (fontSource == null) {
-			return null;
-		}
-		if (fontSource instanceof StyleSpriteSource.Font(Identifier id)) {
-			return id;
-		}
-		return null;
-	}
-
-	public static boolean hasFont(net.minecraft.text.Style style) {
-		return style.getFont() != null;
-	}
-
-	// 1.21.11: NbtElement.asString() returns Optional
-	public static String applyNbtWriter(net.minecraft.nbt.visitor.StringNbtWriter writer, net.minecraft.nbt.NbtElement element) {
-		return element.asString().orElse("");
+	/**
+	 * @return The font of the style, or null if it's not set or not an identifier (sprites)
+	 */
+	public static Identifier getFontIdentifier(Style style) {
+		return style.font instanceof FontDescription.Resource(Identifier id) ? id : null;
 	}
 
 }

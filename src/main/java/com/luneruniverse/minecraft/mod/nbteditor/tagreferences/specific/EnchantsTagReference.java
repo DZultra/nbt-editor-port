@@ -1,64 +1,35 @@
 package com.luneruniverse.minecraft.mod.nbteditor.tagreferences.specific;
 
-import java.util.ArrayList;
 import java.util.stream.Collectors;
 
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.IdentifierInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVComponentType;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVRegistry;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.general.ComponentTagReference;
-import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.general.NBTTagReference;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.general.TagReference;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.specific.data.Enchants;
 
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 public class EnchantsTagReference implements TagReference<Enchants, ItemStack> {
 	
-	private static TagReference<Enchants, ItemStack> getEnchantsTagRef(String tag, MVComponentType<ItemEnchantmentsComponent> component) {
-		return Version.<TagReference<Enchants, ItemStack>>newSwitch()
-				.range("1.20.5", null, () -> new ComponentTagReference<>(component,
+	private static TagReference<Enchants, ItemStack> getEnchantsTagRef(String tag, DataComponentType<ItemEnchantments> component) {
+		return new ComponentTagReference<>(component,
 						null,
-						componentValue -> componentValue == null ? new Enchants() : new Enchants(componentValue.getEnchantmentEntries().stream()
+						componentValue -> componentValue == null ? new Enchants() : new Enchants(componentValue.entrySet().stream()
 								.map(entry -> new Enchants.EnchantWithLevel(entry.getKey().value(), entry.getIntValue())).collect(Collectors.toList())),
 						(componentValue, enchants) -> {
-							ItemEnchantmentsComponent.Builder builder = new ItemEnchantmentsComponent.Builder(ItemEnchantmentsComponent.DEFAULT);
+							ItemEnchantments.Mutable builder = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
 							enchants.getEnchants().forEach(enchant ->
-								builder.add(MVRegistry.getEnchantmentRegistry().getInternalValue().getEntry(enchant.enchant()), Math.min(255, enchant.level())));
-							return builder.build();
-						}))
-				.range(null, "1.20.4", () -> TagReference.mapValue(Enchants::new, Enchants::getEnchants,
-						TagReference.forItems(ArrayList::new, TagReference.forLists(element -> {
-							if (!(element instanceof NbtCompound compound))
-								return null;
-							if (!(compound.contains("id") && compound.get("id").getType() == NbtElement.STRING_TYPE))
-								return null;
-							Enchantment enchant = MVRegistry.getEnchantmentRegistry().get(IdentifierInst.of(compound.getString("id").orElse("")));
-							if (enchant == null)
-								return null;
-							int level = compound.getShort("lvl").orElse((short) 0);
-							if (level < 1)
-								return null;
-							return new Enchants.EnchantWithLevel(enchant, level);
-						}, enchant -> {
-							NbtCompound output = new NbtCompound();
-							output.putString("id", MVRegistry.getEnchantmentRegistry().getId(enchant.enchant()).toString());
-							output.putShort("lvl", (short) enchant.level());
-							return output;
-						}, new NBTTagReference<>(NbtList.class, tag)))))
-				.get();
+								builder.upgrade(MVRegistry.getEnchantmentRegistry().getInternalValue().wrapAsHolder(enchant.enchant()), Math.min(255, enchant.level())));
+							return builder.toImmutable();
+						});
 	}
 	
-	private static final TagReference<Enchants, ItemStack> ENCHANTMENTS = getEnchantsTagRef("Enchantments", MVComponentType.ENCHANTMENTS);
-	private static final TagReference<Enchants, ItemStack> STORED_ENCHANTMENTS = getEnchantsTagRef("StoredEnchantments", MVComponentType.STORED_ENCHANTMENTS);
+	private static final TagReference<Enchants, ItemStack> ENCHANTMENTS = getEnchantsTagRef("Enchantments", DataComponents.ENCHANTMENTS);
+	private static final TagReference<Enchants, ItemStack> STORED_ENCHANTMENTS = getEnchantsTagRef("StoredEnchantments", DataComponents.STORED_ENCHANTMENTS);
 	
 	public EnchantsTagReference() {
 		
@@ -66,14 +37,14 @@ public class EnchantsTagReference implements TagReference<Enchants, ItemStack> {
 	
 	@Override
 	public Enchants get(ItemStack object) {
-		if (object.isOf(Items.ENCHANTED_BOOK))
+		if (object.is(Items.ENCHANTED_BOOK))
 			return STORED_ENCHANTMENTS.get(object);
 		return ENCHANTMENTS.get(object);
 	}
 	
 	@Override
 	public void set(ItemStack object, Enchants value) {
-		if (object.isOf(Items.ENCHANTED_BOOK))
+		if (object.is(Items.ENCHANTED_BOOK))
 			STORED_ENCHANTMENTS.set(object, value);
 		else
 			ENCHANTMENTS.set(object, value);

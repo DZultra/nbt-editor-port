@@ -4,8 +4,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.lwjgl.glfw.GLFW;
-
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalItem;
 import com.luneruniverse.minecraft.mod.nbteditor.misc.MixinLink;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.EditableText;
@@ -24,13 +22,15 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.ImageToLoreWidg
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.NamedTextFieldWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.TranslatedGroupWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.WrittenBookTagReferences;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.screen.ingame.BookScreen.Contents;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.screens.inventory.BookViewScreen;
+import net.minecraft.client.gui.screens.inventory.BookViewScreen.BookAccess;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 
 public class BookScreen extends LocalEditorScreen<LocalItem> {
 	
@@ -91,12 +91,12 @@ public class BookScreen extends LocalEditorScreen<LocalItem> {
 	private int getPageCount() {
 		return WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem()).size();
 	}
-	private Text getPage() {
-		List<Text> pages = WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem());
+	private Component getPage() {
+		List<Component> pages = WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem());
 		return page < pages.size() ? pages.get(page) : TextInst.of("");
 	}
-	private void setPage(Text contents) {
-		List<Text> pages = WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem());
+	private void setPage(Component contents) {
+		List<Component> pages = WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem());
 		if (page < pages.size())
 			pages.set(page, contents);
 		else {
@@ -110,7 +110,7 @@ public class BookScreen extends LocalEditorScreen<LocalItem> {
 	}
 	
 	private void addPage() {
-		List<Text> pages = WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem());
+		List<Component> pages = WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem());
 		if (page < pages.size()) {
 			pages.add(page, TextInst.of(""));
 			WrittenBookTagReferences.PAGES.set(localNBT.getEditableItem(), pages);
@@ -119,7 +119,7 @@ public class BookScreen extends LocalEditorScreen<LocalItem> {
 		}
 	}
 	private void removePage() {
-		List<Text> pages = WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem());
+		List<Component> pages = WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem());
 		if (page < pages.size()) {
 			pages.remove(page);
 			WrittenBookTagReferences.PAGES.set(localNBT.getEditableItem(), pages);
@@ -141,16 +141,16 @@ public class BookScreen extends LocalEditorScreen<LocalItem> {
 	
 	private void refresh() {
 		contents = null;
-		clearChildren();
+		clearWidgets();
 		init();
 	}
 	
-	private Contents getPreviewItem() {
-		List<Text> pages = WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem());
+	private BookAccess getPreviewItem() {
+		List<Component> pages = WrittenBookTagReferences.PAGES.get(localNBT.getEditableItem());
 		pages.replaceAll(this::makePreviewText);
 		return MVMisc.getBookContents(pages);
 	}
-	private Text makePreviewText(Text text) {
+	private Component makePreviewText(Component text) {
 		EditableText output = TextInst.copy(text);
 		output.setStyle(makePreviewStyle(output.getStyle()));
 		output.getSiblings().replaceAll(this::makePreviewText);
@@ -160,13 +160,13 @@ public class BookScreen extends LocalEditorScreen<LocalItem> {
 		if (style.getClickEvent() == null)
 			return style;
 		return MixinLink.withRunClickEvent(style, () -> {
-			net.minecraft.client.gui.screen.ingame.BookScreen preview = getOverlay();
+			BookViewScreen preview = getOverlay();
 			setOverlay(new AlertWidget(
 					() -> setOverlayScreen(preview, 500),
 					TextInst.translatable("nbteditor.book.preview.click.title"),
 					TextInst.of(""),
 					TextInst.translatable("nbteditor.book.preview.click.action",
-							MVMisc.getClickEventActionName(style.getClickEvent().getAction())),
+							MVMisc.getClickEventActionName(style.getClickEvent().action())),
 					TextInst.of(""),
 					TextInst.translatable("nbteditor.book.preview.click.value", MVMisc.getClickEventValue(style.getClickEvent()))), 500);
 		});
@@ -174,22 +174,21 @@ public class BookScreen extends LocalEditorScreen<LocalItem> {
 	
 	@Override
 	protected void initEditor() {
-		MVMisc.setKeyboardRepeatEvents(true);
 		
 		group = new GroupWidget();
-		addDrawableChild(group);
+		addRenderableWidget(group);
 		
 		title = group.addWidget(new NamedTextFieldWidget(16, 64 + 2, 100, 16)
 				.name(TextInst.translatable("nbteditor.book.title")));
 		title.setMaxLength(32);
-		title.setText(getBookTitle());
-		title.setChangedListener(this::setBookTitle);
+		title.setValue(getBookTitle());
+		title.setResponder(this::setBookTitle);
 		
 		author = group.addWidget(new NamedTextFieldWidget(16 + 108, 64 + 2, 100, 16)
 				.name(TextInst.translatable("nbteditor.book.author")));
 		author.setMaxLength(Integer.MAX_VALUE);
-		author.setText(getAuthor());
-		author.setChangedListener(this::setAuthor);
+		author.setValue(getAuthor());
+		author.setResponder(this::setAuthor);
 		
 		gen = group.addElement(TranslatedGroupWidget.forWidget(
 				ConfigValueDropdown.forEnum(getGeneration(), Generation.ORIGINAL, Generation.class)
@@ -202,11 +201,11 @@ public class BookScreen extends LocalEditorScreen<LocalItem> {
 		group.addWidget(MVMisc.newButton(16 + 108 * 3 + 44, 64, 20, 20,
 				TextInst.translatable("nbteditor.book.preview.icon"),
 				btn -> {
-					net.minecraft.client.gui.screen.ingame.BookScreen preview =
-							new net.minecraft.client.gui.screen.ingame.BookScreen(getPreviewItem()) {
+					BookViewScreen preview =
+							new BookViewScreen(getPreviewItem()) {
 						@Override
-						public boolean keyPressed(KeyInput input) {
-							if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+						public boolean keyPressed(KeyEvent input) {
+							if (input.key() == InputConstants.KEY_ESCAPE) {
 								setOverlay(null);
 								return true;
 							}
@@ -219,7 +218,7 @@ public class BookScreen extends LocalEditorScreen<LocalItem> {
 				new MVTooltip("nbteditor.book.preview")));
 		
 		contents = group.addWidget(FormattedTextFieldWidget.create(contents, 16 + 24, 64 + 24, width - 32 - 24 * 2,
-				height - 80 - 24, getPage(), true, Style.EMPTY.withColor(Formatting.BLACK), this::setPage));
+				height - 80 - 24, getPage(), true, Style.EMPTY.withColor(ChatFormatting.BLACK), this::setPage));
 		contents.setBackgroundColor(0xFFFDF8EB);
 		contents.setCursorColor(0xFF000000);
 		contents.setSelectionColor(0x55000000);
@@ -247,21 +246,21 @@ public class BookScreen extends LocalEditorScreen<LocalItem> {
 	}
 	
 	@Override
-	protected void renderEditor(MatrixStack matrices, int fdf8eb, int mouseY, float delta) {
-		MVDrawableHelper.drawTextWithShadow(matrices, textRenderer, TextInst.translatable("nbteditor.book.page", page + 1, getPageCount()),
-				16 + 108 * 3 - 4 + 24 * 3, 64 + 10 - textRenderer.fontHeight / 2, -1);
+	protected void renderEditor(PoseStack matrices, int fdf8eb, int mouseY, float delta) {
+		MVDrawableHelper.drawTextWithShadow(matrices, font, TextInst.translatable("nbteditor.book.page", page + 1, getPageCount()),
+				16 + 108 * 3 - 4 + 24 * 3, 64 + 10 - font.lineHeight / 2, -1);
 	}
 	
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		if (getOverlay() != null)
 			return super.keyPressed(input);
 		if (super.keyPressed(input))
 			return true;
 
 		int keyCode = input.key();
-		if (keyCode == GLFW.GLFW_KEY_PAGE_UP || keyCode == GLFW.GLFW_KEY_PAGE_DOWN) {
-			boolean prev = (keyCode == GLFW.GLFW_KEY_PAGE_DOWN);
+		if (keyCode == InputConstants.KEY_PAGEUP || keyCode == InputConstants.KEY_PAGEDOWN) {
+			boolean prev = (keyCode == InputConstants.KEY_PAGEDOWN);
 			if (ConfigScreen.isInvertedPageKeybinds())
 				prev = !prev;
 			if (prev)
@@ -275,18 +274,13 @@ public class BookScreen extends LocalEditorScreen<LocalItem> {
 	}
 	
 	@Override
-	public void onFilesDropped(List<Path> paths) {
-		List<Text> lines = new ArrayList<>();
+	public void onFilesDrop(List<Path> paths) {
+		List<Component> lines = new ArrayList<>();
 		lines.add(getPage());
 		ImageToLoreWidget.openImportFiles(paths, (file, imgLines) -> lines.addAll(imgLines), () -> {
 			if (lines.size() > 1)
 				contents.setText(lines);
 		});
-	}
-	
-	@Override
-	public void removed() {
-		MVMisc.setKeyboardRepeatEvents(false);
 	}
 	
 }

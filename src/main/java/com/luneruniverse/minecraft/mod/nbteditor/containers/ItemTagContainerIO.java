@@ -3,14 +3,14 @@ package com.luneruniverse.minecraft.mod.nbteditor.containers;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalNBT;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.ItemStack;
 
 public class ItemTagContainerIO implements ItemContainerIO {
 	
-	protected static NbtCompound getNBT(LocalNBT localNBT) {
-		NbtCompound nbt = localNBT.getNBT();
-		return (nbt == null ? new NbtCompound() : nbt);
+	protected static CompoundTag getNBT(LocalNBT localNBT) {
+		CompoundTag nbt = localNBT.getNBT();
+		return (nbt == null ? new CompoundTag() : nbt);
 	}
 	
 	private final String tag;
@@ -21,16 +21,16 @@ public class ItemTagContainerIO implements ItemContainerIO {
 		this.nbtIO = nbtIO;
 	}
 	
-	private NbtCompound getNBT(ItemStack item) {
-		NbtCompound nbt = item.manager$getNbt();
+	private CompoundTag getNBT(ItemStack item) {
+		CompoundTag nbt = item.manager$getNbt();
 		if (nbt == null)
-			nbt = new NbtCompound();
+			nbt = new CompoundTag();
 		
 		if (tag == null || nbtIO.getDefaultEntityId() == null)
 			return nbt;
 		return nbt.getCompoundOrEmpty(tag);
 	}
-	private void setNBT(ItemStack item, NbtCompound nbt) {
+	private void setNBT(ItemStack item, CompoundTag nbt) {
 		String defaultEntityId = nbtIO.getDefaultEntityId();
 		if (tag == null || defaultEntityId == null)
 			item.manager$setNbt(nbt);
@@ -55,7 +55,7 @@ public class ItemTagContainerIO implements ItemContainerIO {
 	
 	@Override
 	public int writeItem(ItemStack container, ItemStack[] contents) {
-		NbtCompound nbt = getNBT(container);
+		CompoundTag nbt = getNBT(container);
 		int output = nbtIO.writeNBT(nbt, contents, SourceContainerType.ITEM);
 		setNBT(container, nbt);
 		return output;

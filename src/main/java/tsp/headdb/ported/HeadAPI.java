@@ -15,7 +15,8 @@ import com.luneruniverse.minecraft.mod.nbteditor.NBTEditorClient;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 
-import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.multiplayer.PlayerInfo;
+
 import tsp.headdb.ported.inventory.InventoryUtils;
 
 /**
@@ -68,10 +69,10 @@ public final class HeadAPI {
     public static void openTagSearchDatabase(String tag) {
         InventoryUtils.openTagSearchDatabase(tag);
     }
-    
+
     public static boolean checkUpdated() {
     	if (HeadAPI.getDatabase().isLastUpdateOld()) {
-			MainUtil.client.player.sendMessage(TextInst.translatable("nbteditor.hdb.unloaded_database"), false);
+			MainUtil.client.player.sendSystemMessage(TextInst.translatable("nbteditor.hdb.unloaded_database"));
 			return false;
     	}
     	
@@ -151,14 +152,14 @@ public final class HeadAPI {
     public static List<Head> getHeads() {
         return database.getHeads();
     }
-    
+
     public static List<Category> getCategories() {
     	return database.getCategories();
     }
-    
+
     private static final File FAVORITES_FILE = new File(NBTEditorClient.SETTINGS_FOLDER, "headdb_favorites.txt");
     private static final List<String> FAVORITES = new ArrayList<>();
-    
+
     /**
      * Add a {@link Head} to a players favorites
      *
@@ -181,7 +182,7 @@ public final class HeadAPI {
     	if (FAVORITES.remove(texture))
     		saveFavorites();
     }
-    
+
     public static void toggleFavoriteHead(Head head) {
     	if (FAVORITES.contains(head.getValue())) {
     		removeFavoriteHead(head.getValue());
@@ -191,7 +192,7 @@ public final class HeadAPI {
     		Utils.sendMessage("Added &e" + head.getName() + " &7to favorites.");
     	}
     }
-    
+
     public static void loadFavorites() throws IOException {
     	FAVORITES.clear();
     	
@@ -252,10 +253,10 @@ public final class HeadAPI {
         for (String favorite : FAVORITES) {
         	if (favorite.startsWith("LEGACY: ")) // Legacy favorites should already be resolved
         		continue;
-            
+
             heads.add(getHeadByValue(favorite));
         }
-        
+
         return heads;
     }
 
@@ -267,7 +268,7 @@ public final class HeadAPI {
      */
     public static List<LocalHead> getLocalHeads() {
         List<LocalHead> heads = new ArrayList<>();
-        for (PlayerListEntry player : MainUtil.client.getNetworkHandler().getPlayerList()) {
+        for (PlayerInfo player : MainUtil.client.getConnection().getOnlinePlayers()) {
             // In newer authlib, GameProfile uses record-style accessors: id(), name()
             heads.add(new LocalHead(player.getProfile().id())
                     .withName(player.getProfile().name()));

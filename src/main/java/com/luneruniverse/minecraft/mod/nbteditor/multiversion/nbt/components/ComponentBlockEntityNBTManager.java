@@ -4,20 +4,16 @@ import com.luneruniverse.minecraft.mod.nbteditor.multiversion.DynamicRegistryMan
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.Attempt;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManager;
 
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.storage.NbtReadView;
-import net.minecraft.util.ErrorReporter;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.storage.TagValueInput;
 
 public class ComponentBlockEntityNBTManager implements NBTManager<BlockEntity> {
 
 	@Override
-	public Attempt<NbtCompound> trySerialize(BlockEntity subject) {
-		// 1.21.11: createNbtWithIdentifyingData handles all serialization
-		RegistryWrapper.WrapperLookup registryLookup = DynamicRegistryManagerHolder.get();
-		NbtCompound output = subject.createNbtWithIdentifyingData(registryLookup);
-		return new Attempt<>(output, null);
+	public Attempt<CompoundTag> trySerialize(BlockEntity subject) {
+		return new Attempt<>(subject.saveWithFullMetadata(DynamicRegistryManagerHolder.get()));
 	}
 
 	@Override
@@ -25,18 +21,16 @@ public class ComponentBlockEntityNBTManager implements NBTManager<BlockEntity> {
 		return true;
 	}
 	@Override
-	public NbtCompound getNbt(BlockEntity subject) {
-		return subject.createNbt(DynamicRegistryManagerHolder.get());
+	public CompoundTag getNbt(BlockEntity subject) {
+		return subject.saveWithoutMetadata(DynamicRegistryManagerHolder.get());
 	}
 	@Override
-	public NbtCompound getOrCreateNbt(BlockEntity subject) {
+	public CompoundTag getOrCreateNbt(BlockEntity subject) {
 		return getNbt(subject);
 	}
 	@Override
-	public void setNbt(BlockEntity subject, NbtCompound nbt) {
-		RegistryWrapper.WrapperLookup registryLookup = DynamicRegistryManagerHolder.get();
-		// 1.21.11: use readData with NbtReadView
-		subject.readData(NbtReadView.create(ErrorReporter.EMPTY, registryLookup, nbt));
+	public void setNbt(BlockEntity subject, CompoundTag nbt) {
+		subject.loadAdditional(TagValueInput.create(ProblemReporter.DISCARDING, DynamicRegistryManagerHolder.get(), nbt));
 	}
 
 }

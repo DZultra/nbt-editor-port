@@ -1,38 +1,28 @@
 package com.luneruniverse.minecraft.mod.nbteditor.multiversion;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 public class MVScreen extends Screen implements OldEventBehavior, IgnoreCloseScreenPacket {
 	
-	protected MVScreen(Text title) {
+	protected MVScreen(Component title) {
 		super(title);
 	}
 	
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-		MVDrawableHelper.super_render(MVScreen.class, this, matrices, mouseX, mouseY, delta);
-	}
-	public final void method_25394(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-		render(matrices, mouseX, mouseY, delta);
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
+		MVDrawableHelper.extract(matrices, mouseX, mouseY, super::extractRenderState);
 	}
 	@Override
-	public final void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		render(MVDrawableHelper.getMatrices(context), mouseX, mouseY, delta);
+	public final void extractRenderState(GuiGraphicsExtractor context) {
+		render(MVDrawableHelper.getMatrices(context), context.mouseX(), context.mouseY(), context.partialTicks());
 	}
 	
-	// Needed for some reason ...
-	// Copied from MultiVersionScreenParent
-	// Prevents crash in 1.17 that's trying to find this method
-	@Override
-	public void renderBackground(MatrixStack matrices) {
-		MVDrawableHelper.renderBackground((Screen) this, matrices);
-	}
-	
-	public void setInitialFocus(Element element) {
+	public void setInitialFocus(GuiEventListener element) {
 		MVMisc.setInitialFocus(this, element, super::setInitialFocus);
 	}
 	@Override

@@ -19,11 +19,9 @@ package com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands;
 import static com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.ClientCommandManager.argument;
 import static com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.ClientCommandManager.literal;
 
-import java.lang.invoke.MethodType;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -31,8 +29,6 @@ import org.slf4j.LoggerFactory;
 
 import com.google.common.collect.Iterables;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Reflection;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Reflection.MethodInvoker;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.mixin.HelpCommandAccessor;
@@ -51,9 +47,11 @@ import com.mojang.brigadier.tree.CommandNode;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
-import net.minecraft.text.Texts;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.commands.CommandBox;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 
 @Environment(EnvType.CLIENT)
 public final class ClientCommandInternals {
@@ -61,18 +59,9 @@ public final class ClientCommandInternals {
 	private static final String API_COMMAND_NAME;
 	private static final String SHORT_API_COMMAND_NAME = "fcc";
 	private static @Nullable CommandDispatcher<FabricClientCommandSource> activeDispatcher;
-	private static final Supplier<Class<?>> CommandException = () -> Reflection.getClass("net.minecraft.class_2164");
-	private static final Supplier<MethodInvoker> CommandException_getTextMessage =
-			Reflection.getOptionalMethod(CommandException, () -> "method_9199", () -> MethodType.methodType(Text.class));
 	static {
-		API_COMMAND_NAME = Version.<String>newSwitch()
-				.range("1.19.0", null, "fabric-command-api-v2:client")
-				.range(null, "1.18.2", "fabric-command-api-v1:client")
-				.get();
-		activeDispatcher = Version.<CommandDispatcher<FabricClientCommandSource>>newSwitch()
-				.range("1.19.0", null, () -> null)
-				.range(null, "1.18.2", () -> new CommandDispatcher<>())
-				.get();
+		API_COMMAND_NAME = "fabric-command-api-v2:client";
+		activeDispatcher = null;
 	}
 
 	public static void setActiveDispatcher(@Nullable CommandDispatcher<FabricClientCommandSource> dispatcher) {
@@ -92,11 +81,11 @@ public final class ClientCommandInternals {
 	 * @return true if the command should not be sent to the server, false otherwise
 	 */
 	public static boolean executeCommand(String command) {
-		MinecraftClient client = MinecraftClient.getInstance();
+		Minecraft client = Minecraft.getInstance();
 
 		// The interface is implemented on ClientCommandSource with a mixin.
 		// noinspection ConstantConditions
-		FabricClientCommandSource commandSource = (FabricClientCommandSource) client.getNetworkHandler().getCommandSource();
+		FabricClientCommandSource commandSource = (FabricClientCommandSource) client.getConnection().getSuggestionsProvider();
 
 		MVMisc.getProfiler().push(command);
 
@@ -118,16 +107,9 @@ public final class ClientCommandInternals {
 			commandSource.sendError(getErrorMessage(e));
 			return true;
 		} catch (RuntimeException e) {
-			if (Version.<Boolean>newSwitch().range("1.20.3", null, false).range(null, "1.20.2", true).get() &&
-					CommandException.get().isInstance(e)) {
-				LOGGER.warn("Error while executing client-sided command '{}'", command, e);
-				commandSource.sendError(CommandException_getTextMessage.get().invoke(e));
-				return true;
-			} else {
-				LOGGER.warn("Error while executing client-sided command '{}'", command, e);
-				commandSource.sendError(TextInst.of(e.getMessage()));
-				return true;
-			}
+			LOGGER.warn("Error while executing client-sided command '{}'", command, e);
+			commandSource.sendError(TextInst.of(e.getMessage()));
+			return true;
 		} finally {
 			MVMisc.getProfiler().pop();
 		}
@@ -150,8 +132,8 @@ public final class ClientCommandInternals {
 	}
 
 	// See ChatInputSuggestor.formatException. That cannot be used directly as it returns an OrderedText instead of a Text.
-	public static Text getErrorMessage(CommandSyntaxException e) {
-		Text msg = Texts.toText(e.getRawMessage());
+	public static Component getErrorMessage(CommandSyntaxException e) {
+		Component msg = ComponentUtils.fromMessage(e.getRawMessage());
 		String context = e.getContext();
 		if (context == null)
 			return msg;
@@ -174,10 +156,10 @@ public final class ClientCommandInternals {
 			activeDispatcher.register(literal(SHORT_API_COMMAND_NAME).redirect(mainNode));
 		}
 
-		// noinspection CodeBlock2Expr
-		activeDispatcher.findAmbiguities((parent, child, sibling, inputs) -> {
+		// Some argument types can only parse their examples with a context
+		CommandBox.runWithParseContext(() -> activeDispatcher.findAmbiguities((parent, child, sibling, inputs) -> {
 			LOGGER.warn("Ambiguity between arguments {} and {} with inputs: {}", activeDispatcher.getPath(child), activeDispatcher.getPath(sibling), inputs);
-		});
+		}), Minecraft.getInstance().getConnection().getSuggestionsProvider());
 	}
 
 	private static int executeRootHelp(CommandContext<FabricClientCommandSource> context) {
@@ -205,7 +187,10 @@ public final class ClientCommandInternals {
 		return commands.size();
 	}
 
-	public static void addCommands(CommandDispatcher<FabricClientCommandSource> target, FabricClientCommandSource source) {
+	@SuppressWarnings({"unchecked", "rawtypes"})
+	public static void addCommands(ClientPacketListener listener) {
+		CommandDispatcher<FabricClientCommandSource> target = (CommandDispatcher) listener.commandSuggestions().dispatcher;
+		FabricClientCommandSource source = (FabricClientCommandSource) listener.getSuggestionsProvider();
 		Map<CommandNode<FabricClientCommandSource>, CommandNode<FabricClientCommandSource>> originalToCopy = new HashMap<>();
 		originalToCopy.put(activeDispatcher.getRoot(), target.getRoot());
 		copyChildren(activeDispatcher.getRoot(), target.getRoot(), source, originalToCopy);

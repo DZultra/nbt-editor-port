@@ -7,18 +7,18 @@ import java.util.stream.StreamSupport;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawable;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVElement;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.Drawable;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.Selectable;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.components.Renderable;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarratableEntry;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 
-public abstract class Panel<T extends Drawable & Element> implements MVDrawable, MVElement, Selectable {
+public abstract class Panel<T extends Renderable & GuiEventListener> implements MVDrawable, MVElement, NarratableEntry {
 	
-	public static record PositionedPanelElement<T extends Drawable & Element>(T element, int x, int y) {
+	public static record PositionedPanelElement<T extends Renderable & GuiEventListener>(T element, int x, int y) {
 	}
 	
 	protected int x;
@@ -56,7 +56,7 @@ public abstract class Panel<T extends Drawable & Element> implements MVDrawable,
 	}
 	
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		updateMousePos(mouseX, mouseY);
 		
 		checkOverScroll();
@@ -66,10 +66,10 @@ public abstract class Panel<T extends Drawable & Element> implements MVDrawable,
 		for (PositionedPanelElement<T> pos : getPanelElementsSafe()) {
 			T element = pos.element();
 			
-			matrices.push();
+			matrices.pushPose();
 			matrices.translate(pos.x() + x, pos.y() + y + scroll, 0.0);
 			element.render(matrices, mouseX - pos.x() - x, mouseY - pos.y() - y - scroll, delta);
-			matrices.pop();
+			matrices.popPose();
 		}
 		
 		MVDrawableHelper.disableScissor(matrices);
@@ -102,7 +102,7 @@ public abstract class Panel<T extends Drawable & Element> implements MVDrawable,
 	
 	
 	@Override
-	public boolean mouseClicked(Click click, boolean handled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 		double mouseX = click.x();
 		double mouseY = click.y();
 		updateMousePos(mouseX, mouseY);
@@ -112,7 +112,7 @@ public abstract class Panel<T extends Drawable & Element> implements MVDrawable,
 
 		boolean success = false;
 		for (PositionedPanelElement<T> pos : getPanelElementsSafe()) {
-			Click adjustedClick = new Click(mouseX - pos.x() - x, mouseY - pos.y() - y - scroll, click.buttonInfo());
+			MouseButtonEvent adjustedClick = new MouseButtonEvent(mouseX - pos.x() - x, mouseY - pos.y() - y - scroll, click.buttonInfo());
 			if (pos.element().mouseClicked(adjustedClick, handled)) {
 				success = true;
 				if (!continueEvents())
@@ -123,14 +123,14 @@ public abstract class Panel<T extends Drawable & Element> implements MVDrawable,
 	}
 	
 	@Override
-	public boolean mouseReleased(Click click) {
+	public boolean mouseReleased(MouseButtonEvent click) {
 		double mouseX = click.x();
 		double mouseY = click.y();
 		updateMousePos(mouseX, mouseY);
 
 		boolean success = false;
 		for (PositionedPanelElement<T> pos : getPanelElementsSafe()) {
-			Click adjustedClick = new Click(mouseX - pos.x() - x, mouseY - pos.y() - y - scroll, click.buttonInfo());
+			MouseButtonEvent adjustedClick = new MouseButtonEvent(mouseX - pos.x() - x, mouseY - pos.y() - y - scroll, click.buttonInfo());
 			if (pos.element().mouseReleased(adjustedClick)) {
 				success = true;
 				if (!continueEvents())
@@ -149,7 +149,7 @@ public abstract class Panel<T extends Drawable & Element> implements MVDrawable,
 	}
 	
 	@Override
-	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+	public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
 		double mouseX = click.x();
 		double mouseY = click.y();
 		updateMousePos(mouseX, mouseY);
@@ -159,7 +159,7 @@ public abstract class Panel<T extends Drawable & Element> implements MVDrawable,
 
 		boolean success = false;
 		for (PositionedPanelElement<T> pos : getPanelElementsSafe()) {
-			Click adjustedClick = new Click(mouseX - pos.x() - x, mouseY - pos.y() - y - scroll, click.buttonInfo());
+			MouseButtonEvent adjustedClick = new MouseButtonEvent(mouseX - pos.x() - x, mouseY - pos.y() - y - scroll, click.buttonInfo());
 			if (pos.element().mouseDragged(adjustedClick, deltaX, deltaY)) {
 				success = true;
 				if (!continueEvents())
@@ -198,7 +198,7 @@ public abstract class Panel<T extends Drawable & Element> implements MVDrawable,
 	
 	
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		boolean success = false;
 		for (PositionedPanelElement<T> pos : getPanelElementsSafe()) {
 			if (pos.element().keyPressed(input)) {
@@ -210,7 +210,7 @@ public abstract class Panel<T extends Drawable & Element> implements MVDrawable,
 		return success;
 	}
 	@Override
-	public boolean keyReleased(KeyInput input) {
+	public boolean keyReleased(KeyEvent input) {
 		boolean success = false;
 		for (PositionedPanelElement<T> pos : getPanelElementsSafe()) {
 			if (pos.element().keyReleased(input)) {
@@ -222,7 +222,7 @@ public abstract class Panel<T extends Drawable & Element> implements MVDrawable,
 		return success;
 	}
 	@Override
-	public boolean charTyped(CharInput input) {
+	public boolean charTyped(CharacterEvent input) {
 		boolean success = false;
 		for (PositionedPanelElement<T> pos : getPanelElementsSafe()) {
 			if (pos.element().charTyped(input)) {

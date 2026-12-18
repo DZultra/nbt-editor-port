@@ -29,21 +29,21 @@ import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.EntityTagReferenc
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.ItemTagReferences;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.specific.data.AttributeData;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.specific.data.AttributeData.AttributeModifierData;
-import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.specific.data.AttributeData.AttributeModifierData.AttributeModifierId;
 
-import net.minecraft.entity.attribute.ClampedEntityAttribute;
-import net.minecraft.entity.attribute.EntityAttribute;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 
 public class AttributesScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	
 	private static ConfigButton createExtremeAmountBtn(String key, boolean mostPositive, boolean infinity) {
 		return new ConfigButton(30, TextInst.translatable(key), btn -> {
 			ConfigCategory attribute = (ConfigCategory) btn.getParent().getParent();
-			EntityAttribute type = ATTRIBUTES.get(getConfigAttribute(attribute).getValidValue());
+			Attribute type = ATTRIBUTES.get(getConfigAttribute(attribute).getValidValue());
 			
 			double min = Double.MIN_VALUE;
 			double max = Double.MAX_VALUE;
-			if (type instanceof ClampedEntityAttribute clamped) {
+			if (type instanceof RangedAttribute clamped) {
 				min = clamped.getMinValue();
 				max = clamped.getMaxValue();
 			}
@@ -64,9 +64,9 @@ public class AttributesScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 		}, new MVTooltip(key + ".desc"));
 	}
 	
-	private static final Map<String, EntityAttribute> ATTRIBUTES;
-	private static final ConfigHiddenDataNamed<ConfigCategory, AttributeModifierId> BASE_ATTRIBUTE_ENTRY;
-	private static final ConfigHiddenDataNamed<ConfigCategory, AttributeModifierId> ATTRIBUTE_ENTRY;
+	private static final Map<String, Attribute> ATTRIBUTES;
+	private static final ConfigHiddenDataNamed<ConfigCategory, Identifier> BASE_ATTRIBUTE_ENTRY;
+	private static final ConfigHiddenDataNamed<ConfigCategory, Identifier> ATTRIBUTE_ENTRY;
 	static {
 		ATTRIBUTES = MVRegistry.ATTRIBUTE.getEntrySet().stream().map(attribute -> Map.entry(attribute.getKey().toString(), attribute.getValue()))
 				.sorted((a, b) -> a.getKey().compareToIgnoreCase(b.getKey())).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, LinkedHashMap::new));
@@ -82,7 +82,7 @@ public class AttributesScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 				.setConfigurable("min", createExtremeAmountBtn("nbteditor.attributes.amount.min", false, false))
 				.setConfigurable("infinity", createExtremeAmountBtn("nbteditor.attributes.amount.infinity", true, true))
 				.setConfigurable("negative_infinity", createExtremeAmountBtn("nbteditor.attributes.amount.negative_infinity", false, true)));
-		BASE_ATTRIBUTE_ENTRY = new ConfigHiddenDataNamed<>(visibleBase, AttributeModifierId.randomUUID(), (id, defaults) -> AttributeModifierId.randomUUID());
+		BASE_ATTRIBUTE_ENTRY = new ConfigHiddenDataNamed<>(visibleBase, AttributeModifierData.randomId(), (id, defaults) -> AttributeModifierData.randomId());
 		
 		ConfigCategory visible = new ConfigCategory();
 		visible.setConfigurable("attribute", new ConfigItem<>(TextInst.translatable("nbteditor.attributes.attribute"), ConfigValueDropdown.forList(
@@ -96,9 +96,9 @@ public class AttributesScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 				.setConfigurable("min", createExtremeAmountBtn("nbteditor.attributes.amount.min", false, false))
 				.setConfigurable("infinity", createExtremeAmountBtn("nbteditor.attributes.amount.infinity", true, true))
 				.setConfigurable("negative_infinity", createExtremeAmountBtn("nbteditor.attributes.amount.negative_infinity", false, true)));
-		visible.setConfigurable("slot", new ConfigItem<>(TextInst.translatable("nbteditor.attributes.slot"), ConfigValueDropdown.forFilteredEnum(
-				AttributeModifierData.Slot.ANY, AttributeModifierData.Slot.ANY, AttributeModifierData.Slot.class, AttributeModifierData.Slot::isInThisVersion)));
-		ATTRIBUTE_ENTRY = new ConfigHiddenDataNamed<>(visible, AttributeModifierId.randomUUID(), (id, defaults) -> AttributeModifierId.randomUUID());
+		visible.setConfigurable("slot", new ConfigItem<>(TextInst.translatable("nbteditor.attributes.slot"), ConfigValueDropdown.forEnum(
+				AttributeModifierData.Slot.ANY, AttributeModifierData.Slot.ANY, AttributeModifierData.Slot.class)));
+		ATTRIBUTE_ENTRY = new ConfigHiddenDataNamed<>(visible, AttributeModifierData.randomId(), (id, defaults) -> AttributeModifierData.randomId());
 	}
 	@SuppressWarnings("unchecked")
 	private static ConfigValueDropdown<String> getConfigAttribute(ConfigCategory attribute) {
@@ -125,7 +125,7 @@ public class AttributesScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 		super(TextInst.of("Attributes"), ref);
 		
 		boolean modifiers = (ref instanceof ItemReference);
-		ConfigHiddenDataNamed<ConfigCategory, AttributeModifierId> entry =
+		ConfigHiddenDataNamed<ConfigCategory, Identifier> entry =
 				(modifiers ? ATTRIBUTE_ENTRY : BASE_ATTRIBUTE_ENTRY);
 		List<AttributeData> attributes = (localNBT instanceof LocalItem localItem ?
 				ItemTagReferences.ATTRIBUTES.get(localItem.getEditableItem()) :
@@ -133,7 +133,7 @@ public class AttributesScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 		
 		this.attributes = new ConfigList(TextInst.translatable("nbteditor.attributes"), false, entry);
 		for (AttributeData attribute : attributes) {
-			ConfigHiddenDataNamed<ConfigCategory, AttributeModifierId> hiddenAttributeConfig = entry.clone(true);
+			ConfigHiddenDataNamed<ConfigCategory, Identifier> hiddenAttributeConfig = entry.clone(true);
 			ConfigCategory attributeConfig = hiddenAttributeConfig.getVisible();
 			
 			getConfigAttribute(attributeConfig).setValue(MVRegistry.ATTRIBUTE.getId(attribute.attribute()).toString());
@@ -153,17 +153,17 @@ public class AttributesScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 			List<AttributeData> newAttributes = new ArrayList<>();
 			
 			for (ConfigPath path : this.attributes.getConfigurables().values()) {
-				ConfigHiddenDataNamed<ConfigCategory, AttributeModifierId> hiddenAttributeConfig =
-						(ConfigHiddenDataNamed<ConfigCategory, AttributeModifierId>) path;
+				ConfigHiddenDataNamed<ConfigCategory, Identifier> hiddenAttributeConfig =
+						(ConfigHiddenDataNamed<ConfigCategory, Identifier>) path;
 				ConfigCategory attributeConfig = hiddenAttributeConfig.getVisible();
 				
-				EntityAttribute attribute = ATTRIBUTES.get(getConfigAttribute(attributeConfig).getValidValue());
+				Attribute attribute = ATTRIBUTES.get(getConfigAttribute(attributeConfig).getValidValue());
 				double amount = getConfigAmount(attributeConfig).getValidValue();
 				
 				if (modifiers) {
 					AttributeModifierData.Operation operation = getConfigOperation(attributeConfig).getValidValue();
 					AttributeModifierData.Slot slot = getConfigSlot(attributeConfig).getValidValue();
-					AttributeModifierId id = hiddenAttributeConfig.getData();
+					Identifier id = hiddenAttributeConfig.getData();
 					newAttributes.add(new AttributeData(attribute, amount, operation, slot, id));
 				} else
 					newAttributes.add(new AttributeData(attribute, amount));
@@ -179,7 +179,7 @@ public class AttributesScreen<L extends LocalNBT> extends LocalEditorScreen<L> {
 	
 	@Override
 	protected void initEditor() {
-		ConfigPanel newPanel = addDrawableChild(new ConfigPanel(16, 64, width - 32, height - 80, attributes));
+		ConfigPanel newPanel = addRenderableWidget(new ConfigPanel(16, 64, width - 32, height - 80, attributes));
 		if (panel != null)
 			newPanel.setScroll(panel.getScroll());
 		panel = newPanel;

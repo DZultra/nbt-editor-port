@@ -1,10 +1,11 @@
 package com.luneruniverse.minecraft.mod.nbteditor.commands;
 
+import static com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.ClientCommandManager.literal;
+
 import com.luneruniverse.minecraft.mod.nbteditor.NBTEditorClient;
 import com.luneruniverse.minecraft.mod.nbteditor.containers.ContainerIO;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.FabricClientCommandSource;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.networking.MVClientNetworking;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.NBTReference;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.NBTReferenceFilter;
 import com.luneruniverse.minecraft.mod.nbteditor.packets.OpenEnderChestC2SPacket;
@@ -12,8 +13,6 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.containers.ContainerScr
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
-
-import static com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.ClientCommandManager.literal;
 
 public class OpenCommand extends ClientCommand {
 	
@@ -43,7 +42,7 @@ public class OpenCommand extends ClientCommand {
 		builder.then(
 				literal("echest").executes(context -> {
 					if (NBTEditorClient.SERVER_CONN.isEditingExpanded()) {
-						MVClientNetworking.send(new OpenEnderChestC2SPacket());
+						NBTEditorClient.SERVER_CONN.send(new OpenEnderChestC2SPacket());
 					}
 					else {
 						throw new SimpleCommandExceptionType(TextInst.translatable("nbteditor.requires_server")).create();

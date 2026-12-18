@@ -7,21 +7,21 @@ import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVRegistry;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.datafixer.TypeReferences;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.datafix.fixes.References;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 public class LocalItemStack extends LocalItem {
 	
-	public static LocalItemStack deserialize(NbtCompound nbt, int defaultDataVersion) {
+	public static LocalItemStack deserialize(CompoundTag nbt, int defaultDataVersion) {
 		return new LocalItemStack(NBTManagers.ITEM.deserialize(
-				MainUtil.updateDynamic(TypeReferences.ITEM_STACK, nbt, defaultDataVersion), true));
+				MainUtil.updateDynamic(References.ITEM_STACK, nbt, defaultDataVersion), true));
 	}
 	
 	private ItemStack item;
@@ -58,11 +58,11 @@ public class LocalItemStack extends LocalItem {
 	}
 	
 	@Override
-	public Text getName() {
+	public Component getName() {
 		return MainUtil.getCustomItemNameSafely(item);
 	}
 	@Override
-	public void setName(Text name) {
+	public void setName(Component name) {
 		item.manager$setCustomName(name);
 	}
 	@Override
@@ -97,40 +97,35 @@ public class LocalItemStack extends LocalItem {
 	}
 	
 	@Override
-	public NbtCompound getNBT() {
+	public CompoundTag getNBT() {
 		return item.manager$getNbt();
 	}
 	@Override
-	public void setNBT(NbtCompound nbt) {
+	public void setNBT(CompoundTag nbt) {
 		item.manager$setNbt(nbt);
 	}
 	@Override
-	public NbtCompound getOrCreateNBT() {
+	public CompoundTag getOrCreateNBT() {
 		return item.manager$getOrCreateNbt();
 	}
 	
 	@Override
-	public void renderIcon(MatrixStack matrices, int x, int y, float tickDelta) {
-		MVDrawableHelper.renderItem(matrices, 200.0F, true, item, x, y);
+	public void renderIcon(PoseStack matrices, int x, int y, float tickDelta) {
+		MVDrawableHelper.renderItem(matrices, item, x, y);
 	}
-	@Override
-	public void renderIconScaled(MatrixStack matrices, int x, int y, float tickDelta, float scale) {
-		MVDrawableHelper.renderItemScaled(matrices, 200.0F, true, item, x, y, scale);
-	}
-	
 	@Override
 	public Optional<ItemStack> toItem() {
 		return Optional.of(item.copy());
 	}
 	@Override
-	public NbtCompound serialize() {
-		NbtCompound output = item.manager$serialize(true);
+	public CompoundTag serialize() {
+		CompoundTag output = item.manager$serialize(true);
 		output.putString("type", "item");
 		return output;
 	}
 	@Override
-	public Text toHoverableText() {
-		return item.toHoverableText();
+	public Component toHoverableText() {
+		return item.getDisplayName();
 	}
 	
 	@Override

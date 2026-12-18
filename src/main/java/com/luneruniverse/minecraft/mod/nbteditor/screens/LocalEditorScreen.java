@@ -1,19 +1,12 @@
 package com.luneruniverse.minecraft.mod.nbteditor.screens;
 
-import java.lang.invoke.MethodType;
 import java.util.function.Function;
-import java.util.function.Supplier;
-
-import org.lwjgl.glfw.GLFW;
 
 import com.luneruniverse.minecraft.mod.nbteditor.commands.get.GetLostItemCommand;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalNBT;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVTooltip;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Reflection;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.NBTReference;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.itemreferences.ItemReference;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.factories.LocalFactoryScreen;
@@ -21,14 +14,14 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.util.FancyConfirmScreen
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.AlertWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.NamedTextFieldWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
 public abstract class LocalEditorScreen<L extends LocalNBT> extends OverlaySupportingScreen {
 	
@@ -45,9 +38,9 @@ public abstract class LocalEditorScreen<L extends LocalNBT> extends OverlaySuppo
 	private boolean saved;
 	
 	protected NamedTextFieldWidget name;
-	private ButtonWidget saveBtn;
+	private Button saveBtn;
 	
-	protected LocalEditorScreen(Text title, NBTReference<L> ref) {
+	protected LocalEditorScreen(Component title, NBTReference<L> ref) {
 		super(title);
 		this.ref = ref;
 		this.savedLocalNBT = LocalNBT.copy(ref.getLocalNBT());
@@ -74,7 +67,7 @@ public abstract class LocalEditorScreen<L extends LocalNBT> extends OverlaySuppo
 		
 		name = new NamedTextFieldWidget(16 + (32 + 8) * 2, 16 + 8, 100, 16) {
 			@Override
-			public boolean mouseClicked(Click click, boolean handled) {
+			public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 				if (isNameEditable())
 					return super.mouseClicked(click, handled);
 				else
@@ -82,12 +75,12 @@ public abstract class LocalEditorScreen<L extends LocalNBT> extends OverlaySuppo
 			}
 		}.name(TextInst.translatable("nbteditor.editor.name"));
 		name.setMaxLength(Integer.MAX_VALUE);
-		name.setText(localNBT.getName().getString());
+		name.setValue(localNBT.getName().getString());
 		name.setEditable(isNameEditable());
-		addDrawableChild(name);
+		addRenderableWidget(name);
 		
 		if (isSaveRequried()) {
-			saveBtn = addDrawableChild(MVMisc.newButton(16 + (32 + 8) * 2 + 100 + 8, 16 + 6, 100, 20, TextInst.translatable("nbteditor.editor.save"), btn -> {
+			saveBtn = addRenderableWidget(MVMisc.newButton(16 + (32 + 8) * 2 + 100 + 8, 16 + 6, 100, 20, TextInst.translatable("nbteditor.editor.save"), btn -> {
 				save();
 			}));
 			saveBtn.active = !saved;
@@ -95,9 +88,9 @@ public abstract class LocalEditorScreen<L extends LocalNBT> extends OverlaySuppo
 		
 		FactoryLink<L> link = getFactoryLink();
 		if (link != null) {
-			addDrawableChild(MVMisc.newTexturedButton(width - 36, 22, 20, 20, 20,
+			addRenderableWidget(MVMisc.newTexturedButton(width - 36, 22, 20, 20, 20,
 					LocalFactoryScreen.FACTORY_ICON,
-					btn -> closeSafely(() -> client.setScreen(link.factory().apply(ItemReference.toItemStackRef(ref)))),
+					btn -> closeSafely(() -> minecraft.gui.setScreen(link.factory().apply(ItemReference.toItemStackRef(ref)))),
 					new MVTooltip(link.langName())));
 		}
 		
@@ -106,7 +99,7 @@ public abstract class LocalEditorScreen<L extends LocalNBT> extends OverlaySuppo
 	protected void initEditor() {}
 	
 	@Override
-	public final void renderMain(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public final void renderMain(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		super.renderBackground(matrices);
 		preRenderEditor(matrices, mouseX, mouseY, delta);
 		super.renderMain(matrices, mouseX, mouseY, delta);
@@ -114,70 +107,33 @@ public abstract class LocalEditorScreen<L extends LocalNBT> extends OverlaySuppo
 		MainUtil.renderLogo(matrices);
 		renderPreview(matrices, delta);
 	}
-	private static final Supplier<Reflection.MethodInvoker> RenderSystem_getModelViewStack =
-			Reflection.getOptionalMethod(RenderSystem.class, "getModelViewStack", MethodType.methodType(MatrixStack.class));
-	private void renderPreview(MatrixStack matrices, float tickDelta) {
-		// 1.21.11: DrawContext.drawItem doesn't use matrix stack transformations
-		// We use the scaled rendering method instead
-		if (Version.<Boolean>newSwitch()
-				.range("1.21.11", null, true)
-				.range(null, "1.21.10", false)
-				.get()) {
-			// 1.21.11: render with 2x scaling using Matrix3x2fStack
-			int x = 16 + 32 + 8;  // 56 - to the right of 32x32 logo at x=16
-			int y = 16;
-			localNBT.renderIconScaled(matrices, x, y, tickDelta, 2.0f);
-		} else {
-			int x = 16 + 32 + 8;
-			int y = 16;
-			int scaleX = 2;
-			int scaleY = 2;
-
-			x /= scaleX;
-			y /= scaleY;
-
-			boolean oldMatrix = Version.<Boolean>newSwitch()
-					.range("1.19.4", null, false)
-					.range(null, "1.19.3", true)
-					.get();
-			if (oldMatrix)
-				matrices = RenderSystem_getModelViewStack.get().invoke(null);
-
-			matrices.push();
-			matrices.translate(0.0D, 0.0D, 32.0D);
-			matrices.scale(scaleX, scaleY, 1);
-			if (oldMatrix)
-				MVDrawableHelper.applyModelViewMatrix();
-
-			localNBT.renderIcon(matrices, x, y, tickDelta);
-
-			matrices.pop();
-			if (oldMatrix)
-				MVDrawableHelper.applyModelViewMatrix();
-		}
+	private void renderPreview(PoseStack matrices, float tickDelta) {
+		matrices.pushPose();
+		matrices.translate(16 + 32 + 8, 16, 0);
+		matrices.scale(2, 2, 1);
+		localNBT.renderIcon(matrices, 0, 0, tickDelta);
+		matrices.popPose();
 	}
-	protected void preRenderEditor(MatrixStack matrices, int mouseX, int mouseY, float delta) {}
-	protected void renderEditor(MatrixStack matrices, int mouseX, int mouseY, float delta) {}
+	protected void preRenderEditor(PoseStack matrices, int mouseX, int mouseY, float delta) {}
+	protected void renderEditor(PoseStack matrices, int mouseX, int mouseY, float delta) {}
 	
-	protected void renderTip(MatrixStack matrices, String langHint) {
+	protected void renderTip(PoseStack matrices, String langHint) {
 		if (!ConfigScreen.isKeybindsHidden()) {
 			int x = 16 + (32 + 8) * 2 + (100 + 8) * 2;
-			MainUtil.drawWrappingString(matrices, textRenderer, TextInst.translatable(langHint).getString(),
+			MainUtil.drawWrappingString(matrices, font, TextInst.translatable(langHint).getString(),
 					16 + (32 + 8) * 2 + (100 + 8) * 2, 16 + 6 + 10, width - x - 8 - 20 - 8, -1, false, true);
 		}
 	}
 	
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		int keyCode = input.key();
-		int scanCode = input.scancode();
-		int modifiers = input.modifiers();
 		if (getOverlay() != null)
 			return super.keyPressed(input);
 		if (super.keyPressed(input))
 			return true;
 
-		if (input.hasCtrl() && !input.hasShift() && !input.hasAlt() && keyCode == GLFW.GLFW_KEY_S) {
+		if (input.hasControlDown() && !input.hasShiftDown() && !input.hasAltDown() && keyCode == InputConstants.KEY_S) {
 			save();
 			return true;
 		}
@@ -218,7 +174,7 @@ public abstract class LocalEditorScreen<L extends LocalNBT> extends OverlaySuppo
 	}
 	
 	@Override
-	public void close() {
+	public void onClose() {
 		closeSafely(ref::showParent);
 	}
 	
@@ -226,7 +182,7 @@ public abstract class LocalEditorScreen<L extends LocalNBT> extends OverlaySuppo
 		if (saved)
 			onClose.run();
 		else {
-			client.setScreen(new FancyConfirmScreen(value -> {
+			minecraft.gui.setScreen(new FancyConfirmScreen(value -> {
 				if (!value || save())
 					onClose.run();
 			}, TextInst.translatable("nbteditor.editor.unsaved.title"), TextInst.translatable("nbteditor.editor.unsaved.desc"),

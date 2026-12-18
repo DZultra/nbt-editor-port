@@ -7,16 +7,15 @@ import java.util.UUID;
 
 import org.apache.commons.lang3.Validate;
 
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
+import com.google.common.collect.ImmutableMultimap;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.ItemTagReferences;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 public class Head {
 
@@ -40,20 +39,17 @@ public class Head {
 
         ItemStack item = new ItemStack(Items.PLAYER_HEAD);
         item.manager$setCustomName(TextInst.of(Utils.colorize(category != null ? category.getColor() + name : "&8" + name)));
-        // 1.21.11: GameProfile.properties() is immutable, PropertyMap(Multimap) constructor
-        com.google.common.collect.Multimap<String, Property> propMap = com.google.common.collect.LinkedHashMultimap.create();
-        propMap.put("textures", new Property("textures", value));
-        PropertyMap properties = new PropertyMap(propMap);
-        GameProfile profile = MVMisc.createGameProfileWithProperties(uuid, NBTManagers.COMPONENTS_EXIST ? "HDB_Head" : name, properties);
+        PropertyMap properties = new PropertyMap(ImmutableMultimap.of("textures", new Property("textures", value)));
+        GameProfile profile = new GameProfile(uuid, "HDB_Head", properties);
         ItemTagReferences.PROFILE.set(item, Optional.of(profile));
-        
+
         ItemTagReferences.LORE.set(item, Arrays.asList(
                 Utils.colorize("&cID: " + id),
                 Utils.colorize("&e" + buildTagLore(tags)),
                 "",
                 Utils.colorize("&8Right-Click to add/remove from favorites.")
         ).stream().map(TextInst::of).toList());
-        
+
         return item;
     }
 
@@ -105,12 +101,12 @@ public class Head {
         this.id = id;
         return this;
     }
-    
+
     public Head withTags(String tags) {
         this.tags = Arrays.asList(tags.split(","));
         return this;
     }
-    
+
     private String buildTagLore(List<String> tags) {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < tags.size(); i++) {
@@ -119,7 +115,7 @@ public class Head {
                 builder.append(",");
             }
         }
-        
+
         return builder.toString();
     }
 

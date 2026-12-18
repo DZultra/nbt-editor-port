@@ -10,7 +10,7 @@ import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
-import net.minecraft.item.BlockItem;
+import net.minecraft.world.item.BlockItem;
 
 public class BlockStatesCommand extends ClientCommand {
 	
@@ -34,7 +34,7 @@ public class BlockStatesCommand extends ClientCommand {
 	@Override
 	public void register(LiteralArgumentBuilder<FabricClientCommandSource> builder, String path) {
 		builder.executes(context -> {
-			NBTReference.getReference(BLOCK_FILTER, false, ref -> MainUtil.client.setScreen(new BlockStatesScreen<>(ref)));
+			NBTReference.getReference(BLOCK_FILTER, false, ref -> MainUtil.client.gui.setScreen(new BlockStatesScreen<>(ref)));
 			return Command.SINGLE_SUCCESS;
 		});
 	}

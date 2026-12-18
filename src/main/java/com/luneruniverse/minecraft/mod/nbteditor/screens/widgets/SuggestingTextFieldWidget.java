@@ -1,137 +1,105 @@
 package com.luneruniverse.minecraft.mod.nbteditor.screens.widgets;
 
 import java.awt.Point;
-import java.lang.invoke.MethodType;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Reflection;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
-
-import java.util.ArrayList;
-import java.util.List;
-import com.mojang.brigadier.ParseResults;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.screen.ChatInputSuggestor;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.components.CommandSuggestions;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 public class SuggestingTextFieldWidget extends NamedTextFieldWidget {
 
-	// 1.21.11: defer suggestion rendering since MatrixStack z-translation doesn't work with DrawContext
+	// GUI elements are layered by submission order, so the suggestions have to be rendered last
 	private static final List<Runnable> deferredSuggestionRenders = new ArrayList<>();
 
-	/**
-	 * Call this at the end of the render cycle to render all deferred suggestions
-	 * on top of other UI elements. Only needed for 1.21.11+.
-	 */
 	public static void renderDeferredSuggestions() {
 		for (Runnable render : deferredSuggestionRenders)
 			render.run();
 		deferredSuggestionRenders.clear();
 	}
 
-	private final ChatInputSuggestor suggestor;
+	private final CommandSuggestions suggestor;
 	private BiFunction<String, Integer, CompletableFuture<Suggestions>> suggestions;
 	
-	public SuggestingTextFieldWidget(Screen screen, int x, int y, int width, int height, TextFieldWidget copyFrom) {
+	public SuggestingTextFieldWidget(Screen screen, int x, int y, int width, int height, EditBox copyFrom) {
 		super(x, y, width, height, copyFrom);
-		suggestor = new ChatInputSuggestor(MainUtil.client, screen, this, MainUtil.client.textRenderer, false, true, 0, 7, false, 0x80000000) {
+		suggestor = new CommandSuggestions(MainUtil.client, screen, this, MainUtil.client.font, false, true, 0, 7, false, 0x80000000) {
 			@Override
-			public void refresh() {
-				if (!this.completingSuggestions) {
+			public void updateCommandInfo() {
+				if (!this.keepSuggestions) {
 					SuggestingTextFieldWidget.this.setSuggestion(null);
-					this.window = null;
+					this.suggestions = null;
 				}
-				this.messages.clear();
-				if (this.window == null || !this.completingSuggestions) {
-					if (suggestions == null)
+				if (this.suggestions == null || !this.keepSuggestions) {
+					if (SuggestingTextFieldWidget.this.suggestions == null)
 						this.pendingSuggestions = new SuggestionsBuilder("", 0).buildFuture();
 					else
-						this.pendingSuggestions = suggestions.apply(SuggestingTextFieldWidget.this.text, SuggestingTextFieldWidget.this.getCursor());
+						this.pendingSuggestions = SuggestingTextFieldWidget.this.suggestions.apply(SuggestingTextFieldWidget.this.value, SuggestingTextFieldWidget.this.getCursorPosition());
 					this.pendingSuggestions.thenRun(() -> {
 						if (!this.pendingSuggestions.isDone())
 							return;
-						showCommandSuggestions();
+						this.suggestions = null;
+						if (MainUtil.client.options.autoSuggestions().get())
+							showSuggestions(false);
 					});
 				}
 			}
 			@Override
-			protected OrderedText provideRenderText(String original, int firstCharacterIndex) {
-				return OrderedText.styledForwardsVisitedString(original, Style.EMPTY);
+			protected FormattedCharSequence formatChat(String original, int firstCharacterIndex) {
+				return null; // Allows other formatters to be used
 			}
 		};
-		suggestor.parse = new ParseResults<>(null);
-		
-		setChangedListener(null);
+		setResponder(null);
 	}
 	public SuggestingTextFieldWidget(Screen screen, int x, int y, int width, int height) {
 		this(screen, x, y, width, height, null);
 	}
 	
 	@Override
-	public void setChangedListener(Consumer<String> listener) {
-		super.setChangedListener(str -> {
-			suggestor.refresh();
+	public void setResponder(Consumer<String> listener) {
+		super.setResponder(str -> {
+			suggestor.updateCommandInfo();
 			if (listener != null)
 				listener.accept(str);
 		});
 	}
 	
 	@Override
-	public SuggestingTextFieldWidget name(Text name) {
+	public SuggestingTextFieldWidget name(Component name) {
 		super.name(name);
 		return this;
 	}
 	
 	public SuggestingTextFieldWidget suggest(BiFunction<String, Integer, CompletableFuture<Suggestions>> suggestions) {
 		this.suggestions = suggestions;
-		suggestor.refresh();
+		suggestor.updateCommandInfo();
 		return this;
 	}
 	
-	private static final Supplier<Reflection.MethodInvoker> ChatInputSuggestor_render =
-			Reflection.getOptionalMethod(ChatInputSuggestor.class, "method_23923", MethodType.methodType(void.class, MatrixStack.class, int.class, int.class));
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		if (!isDropdownOnly())
 			super.render(matrices, mouseX, mouseY, delta);
 
-		// 1.21.11: MatrixStack z-translation doesn't work with DrawContext
-		// So we defer suggestion rendering to render on top of other elements
-		if (Version.<Boolean>newSwitch()
-				.range("1.21.11", null, true)
-				.range(null, "1.21.10", false)
-				.get()) {
-			// Capture variables for deferred rendering
-			final int mx = mouseX;
-			final int my = mouseY;
-			deferredSuggestionRenders.add(() -> suggestor.render(MVDrawableHelper.getDrawContext(matrices), mx, my));
-		} else {
-			matrices.push();
-			matrices.translate(0, 0, 1.0);
-			Version.newSwitch()
-					.range("1.20.0", null, () -> suggestor.render(MVDrawableHelper.getDrawContext(matrices), mouseX, mouseY))
-					.range(null, "1.19.4", () -> ChatInputSuggestor_render.get().invoke(suggestor, matrices, mouseX, mouseY))
-					.run();
-			matrices.pop();
-		}
+		deferredSuggestionRenders.add(() -> MVDrawableHelper.extract(matrices, mouseX, mouseY, suggestor::extractRenderState));
 	}
 	@Override
 	protected boolean shouldShowName() {
-		return suggestor.window == null;
+		return suggestor.suggestions == null;
 	}
 	public boolean isDropdownOnly() {
 		return false;
@@ -141,7 +109,7 @@ public class SuggestingTextFieldWidget extends NamedTextFieldWidget {
 	}
 	
 	@Override
-	public boolean mouseClicked(Click click, boolean handled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 		return suggestor.mouseClicked(click) || !isDropdownOnly() && super.mouseClicked(click, handled);
 	}
 	
@@ -151,7 +119,7 @@ public class SuggestingTextFieldWidget extends NamedTextFieldWidget {
 	}
 	
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		if (!isMultiFocused())
 			return false;
 		return suggestor.keyPressed(input) || !isDropdownOnly() && super.keyPressed(input);
@@ -159,8 +127,8 @@ public class SuggestingTextFieldWidget extends NamedTextFieldWidget {
 	
 	@Override
 	public boolean isMouseOver(double mouseX, double mouseY) {
-		if (suggestor.window != null) {
-			if (suggestor.window.area.contains((int) mouseX, (int) mouseY))
+		if (suggestor.suggestions != null) {
+			if (suggestor.suggestions.rect.contains((int) mouseX, (int) mouseY))
 				return true;
 		}
 		return !isDropdownOnly() && super.isMouseOver(mouseX, mouseY);
@@ -168,8 +136,8 @@ public class SuggestingTextFieldWidget extends NamedTextFieldWidget {
 	
 	@Override
 	public void onMultiFocusedSet(boolean focused, boolean prevFocused) {
-		suggestor.setWindowActive(focused);
-		suggestor.refresh();
+		suggestor.setAllowSuggestions(focused);
+		suggestor.updateCommandInfo();
 	}
 	
 }

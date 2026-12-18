@@ -4,18 +4,18 @@ import com.luneruniverse.minecraft.mod.nbteditor.NBTEditorClient;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 import com.luneruniverse.minecraft.mod.nbteditor.util.SlotUtil;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Hand;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
 
 public class HandItemReference implements ItemReference {
 	
-	private final Hand hand;
+	private final InteractionHand hand;
 	
-	public HandItemReference(Hand hand) {
+	public HandItemReference(InteractionHand hand) {
 		this.hand = hand;
 	}
 	
-	public Hand getHand() {
+	public InteractionHand getHand() {
 		return hand;
 	}
 	
@@ -26,7 +26,7 @@ public class HandItemReference implements ItemReference {
 	
 	@Override
 	public ItemStack getItem() {
-		return MainUtil.client.player.getStackInHand(hand);
+		return MainUtil.client.player.getItemInHand(hand);
 	}
 	
 	@Override
@@ -47,8 +47,7 @@ public class HandItemReference implements ItemReference {
 	
 	@Override
 	public int getBlockedSlot() {
-		if (hand == Hand.MAIN_HAND)
-			// 1.21.11: selectedSlot is private, use getSelectedSlot()
+		if (hand == InteractionHand.MAIN_HAND)
 			return SlotUtil.createHotbarInInv(MainUtil.client.player.getInventory().getSelectedSlot());
 		return SlotUtil.createOffHandInInv();
 	}

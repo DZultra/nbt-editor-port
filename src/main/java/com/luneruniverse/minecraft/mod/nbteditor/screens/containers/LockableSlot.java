@@ -6,9 +6,9 @@ import java.util.Set;
 
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.slot.Slot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
 public class LockableSlot extends Slot {
 	
@@ -23,15 +23,15 @@ public class LockableSlot extends Slot {
 	}
 	
 	public LockableSlot(Slot slot) {
-		super(slot.inventory, slot.getIndex(), slot.x, slot.y);
-		this.id = slot.id;
+		super(slot.container, slot.getContainerSlot(), slot.x, slot.y, slot.getSection());
+		this.index = slot.index;
 	}
 	
 	private boolean isBlocked() {
 		if (UNLOCKED_THREADS.contains(Thread.currentThread()))
 			return false;
 		
-		if (MainUtil.client.currentScreen instanceof ClientHandledScreen clientHandledScreen) {
+		if (MainUtil.client.gui.screen() instanceof ClientHandledScreen clientHandledScreen) {
 			if (clientHandledScreen.getLockedSlotsInfo().isBlocked(this, false))
 				return true;
 		}
@@ -39,25 +39,25 @@ public class LockableSlot extends Slot {
 	}
 	
 	@Override
-	public boolean canInsert(ItemStack stack) {
+	public boolean mayPlace(ItemStack stack) {
 		if (isBlocked())
 			return false;
-		return super.canInsert(stack);
+		return super.mayPlace(stack);
 	}
 	
 	@Override
-	public boolean canTakeItems(PlayerEntity playerEntity) {
+	public boolean mayPickup(Player playerEntity) {
 		if (isBlocked())
 			return false;
-		return super.canTakeItems(playerEntity);
+		return super.mayPickup(playerEntity);
 	}
 	
 	// Prevent quick moving identical items into slot
 	@Override
-	public int getMaxItemCount() {
+	public int getMaxStackSize() {
 		if (isBlocked())
-			return getStack().getCount();
-		return super.getMaxItemCount();
+			return getItem().getCount();
+		return super.getMaxStackSize();
 	}
 	
 }

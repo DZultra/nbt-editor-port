@@ -1,37 +1,36 @@
 package com.luneruniverse.minecraft.mod.nbteditor.screens.containers;
 
+import com.luneruniverse.minecraft.mod.nbteditor.NBTEditorClient;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.networking.MVClientNetworking;
 import com.luneruniverse.minecraft.mod.nbteditor.packets.SetCursorC2SPacket;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 
-import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.ScreenHandler;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
 
 public class CursorManager {
 	
-	private HandledScreen<?> currentRoot;
+	private AbstractContainerScreen<?> currentRoot;
 	private boolean currentRootIsInventory;
 	private boolean currentRootHasServerCursor;
 	private boolean currentRootClosed;
-	private HandledScreen<?> currentBranch;
+	private AbstractContainerScreen<?> currentBranch;
 	
 	public CursorManager() {}
 	
 	public boolean isBranched() {
 		return currentRoot != null && currentRoot != currentBranch;
 	}
-	public HandledScreen<?> getCurrentRoot() {
+	public AbstractContainerScreen<?> getCurrentRoot() {
 		return currentRoot;
 	}
 	public boolean isCurrentRootClosed() {
 		return currentRootClosed;
 	}
-	public HandledScreen<?> getCurrentBranch() {
+	public AbstractContainerScreen<?> getCurrentBranch() {
 		return currentBranch;
 	}
 	
@@ -41,14 +40,14 @@ public class CursorManager {
 		currentBranch = null;
 	}
 	
-	public void onHandledScreenSet(HandledScreen<?> screen) {
+	public void onHandledScreenSet(AbstractContainerScreen<?> screen) {
 		if (screen == currentBranch)
 			return;
 		
 		currentRoot = screen;
-		currentRootIsInventory = (currentRoot.getScreenHandler() == MainUtil.client.player.playerScreenHandler ||
-				currentRoot instanceof CreativeInventoryScreen);
-		currentRootHasServerCursor = !(screen instanceof CreativeInventoryScreen);
+		currentRootIsInventory = (currentRoot.getMenu() == MainUtil.client.player.inventoryMenu ||
+				currentRoot instanceof CreativeModeInventoryScreen);
+		currentRootHasServerCursor = !(screen instanceof CreativeModeInventoryScreen);
 		currentRootClosed = false;
 		currentBranch = screen;
 	}
@@ -60,28 +59,28 @@ public class CursorManager {
 		currentRootClosed = true;
 	}
 	
-	private void transferCursorTo(HandledScreen<?> branch) {
+	private void transferCursorTo(AbstractContainerScreen<?> branch) {
 		if (currentBranch == branch)
 			return;
 
-		ScreenHandler handler = branch.getScreenHandler();
-		ScreenHandler currentHandler = currentBranch.getScreenHandler();
+		AbstractContainerMenu handler = branch.getMenu();
+		AbstractContainerMenu currentHandler = currentBranch.getMenu();
 
-		handler.setCursorStack(currentHandler.getCursorStack());
+		handler.setCarried(currentHandler.getCarried());
 
-		currentHandler.setCursorStack(ItemStack.EMPTY);
+		currentHandler.setCarried(ItemStack.EMPTY);
 
 		if (currentRootHasServerCursor) {
 			if (branch == currentRoot)
-				MVClientNetworking.send(new SetCursorC2SPacket(handler.getCursorStack()));
+				NBTEditorClient.SERVER_CONN.send(new SetCursorC2SPacket(handler.getCarried()));
 			else if (currentBranch == currentRoot)
-				MVClientNetworking.send(new SetCursorC2SPacket(ItemStack.EMPTY));
+				NBTEditorClient.SERVER_CONN.send(new SetCursorC2SPacket(ItemStack.EMPTY));
 		}
 	}
 	
-	public void showBranch(HandledScreen<?> branch) {
+	public void showBranch(AbstractContainerScreen<?> branch) {
 		if (currentRoot == null) {
-			if (MainUtil.client.player.getAbilities().creativeMode) {
+			if (MainUtil.client.player.getAbilities().instabuild) {
 				currentRoot = MVMisc.newCreativeInventoryScreen(MainUtil.client.player);
 				currentRootHasServerCursor = false;
 			} else {
@@ -102,9 +101,9 @@ public class CursorManager {
 		
 		transferCursorTo(branch);
 		currentBranch = branch;
-		MainUtil.client.player.currentScreenHandler = branch.getScreenHandler();
-		branch.cancelNextRelease = true;
-		MainUtil.client.setScreen(branch);
+		MainUtil.client.player.containerMenu = branch.getMenu();
+		branch.skipNextRelease = true;
+		MainUtil.client.gui.setScreen(branch);
 	}
 	public void showRoot() {
 		showBranch(currentRoot);
@@ -112,42 +111,35 @@ public class CursorManager {
 	
 	public void closeRoot() {
 		if (currentRoot == null) {
-			MainUtil.client.setScreen(null);
+			MainUtil.client.gui.setScreen(null);
 			return;
 		}
 		
 		if (currentRootClosed) {
 			if (currentBranch != currentRoot) {
-				ItemStack cursor = currentBranch.getScreenHandler().getCursorStack();
+				ItemStack cursor = currentBranch.getMenu().getCarried();
 				if (currentRootHasServerCursor) {
-					if (Version.<Boolean>newSwitch()
-							.range("1.17.1", null, true)
-							.range(null, "1.17", false)
-							.get()) {
-						MainUtil.get(cursor, true);
-					} else {
-						MainUtil.dropCreativeStack(cursor);
-					}
+					MainUtil.get(cursor, true);
 					cursor = ItemStack.EMPTY;
 				}
-				currentRoot.getScreenHandler().setCursorStack(cursor);
+				currentRoot.getMenu().setCarried(cursor);
 			}
-			MainUtil.client.player.closeScreen(); // will trigger #onNoScreenSet()
+			MainUtil.client.player.clientSideCloseContainer(); // will trigger #onNoScreenSet()
 			return;
 		}
 		
 		transferCursorTo(currentRoot);
-		MainUtil.client.player.closeHandledScreen(); // will trigger #onNoScreenSet()
+		MainUtil.client.player.closeContainer(); // will trigger #onNoScreenSet()
 	}
 	
 	public void setCursor(ItemStack item) {
 		if (currentRoot == null)
 			throw new IllegalStateException("There is no root to set the cursor of");
 
-		currentBranch.getScreenHandler().setCursorStack(item);
+		currentBranch.getMenu().setCarried(item);
 
 		if (currentRootHasServerCursor && currentBranch == currentRoot)
-			MVClientNetworking.send(new SetCursorC2SPacket(item));
+			NBTEditorClient.SERVER_CONN.send(new SetCursorC2SPacket(item));
 	}
 	
 }

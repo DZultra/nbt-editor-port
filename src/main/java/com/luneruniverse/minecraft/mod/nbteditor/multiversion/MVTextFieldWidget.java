@@ -1,90 +1,37 @@
 package com.luneruniverse.minecraft.mod.nbteditor.multiversion;
 
-import com.luneruniverse.minecraft.mod.nbteditor.mixin.TextFieldWidgetMixin;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.Tickable;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 
-public class MVTextFieldWidget extends TextFieldWidget implements Tickable, MVElement {
-	
-	/**
-	 * The selection highlight doesn't move when {@link MatrixStack#translate(double, double, double)} is called <br />
-	 * Via {@link TextFieldWidgetMixin}, the vertex calls are redirected to take this matrix into account
-	 * As of 1.19.4, this is fixed
-	 */
-	public static MVMatrix4f matrix;
+public class MVTextFieldWidget extends EditBox implements Tickable, MVElement {
 	
 	protected MVTooltip tooltip;
 	
-	public MVTextFieldWidget(int x, int y, int width, int height, TextFieldWidget copyFrom) {
-		super(MainUtil.client.textRenderer, x, y, width, height, copyFrom, TextInst.of(""));
+	public MVTextFieldWidget(int x, int y, int width, int height, EditBox copyFrom) {
+		super(MainUtil.client.font, x, y, width, height, copyFrom, TextInst.of(""));
 	}
 	public MVTextFieldWidget(int x, int y, int width, int height) {
-		super(MainUtil.client.textRenderer, x, y, width, height, TextInst.of(""));
+		super(MainUtil.client.font, x, y, width, height, TextInst.of(""));
 	}
 	
 	public MVTextFieldWidget tooltip(MVTooltip tooltip) {
 		this.tooltip = tooltip;
-		Version.newSwitch()
-				.range("1.19.3", null, () -> setTooltip(tooltip == null ? null : tooltip.toNewTooltip()))
-				.range(null, "1.19.2", () -> {})
-				.run();
+		setTooltip(tooltip == null ? null : tooltip.toNewTooltip());
 		return this;
 	}
 	
 	
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-		try {
-			matrix = MVMatrix4f.getPositionMatrix(matrices.peek()).copy();
-			Version.newSwitch()
-					.range("1.21.11", null, () -> {
-						// 1.21.11: apply MatrixStack translation to DrawContext's Matrix3x2fStack
-						DrawContext context = MVDrawableHelper.getDrawContext(matrices);
-						if (context != null) {
-							org.joml.Matrix4f mat = matrices.peek().getPositionMatrix();
-							float offsetX = mat.m30();
-							float offsetY = mat.m31();
-
-							org.joml.Matrix3x2fStack contextMatrices = context.getMatrices();
-							contextMatrices.pushMatrix();
-							contextMatrices.translate(offsetX, offsetY);
-							try {
-								super.render(context, mouseX, mouseY, delta);
-							} finally {
-								contextMatrices.popMatrix();
-							}
-						}
-					})
-					.range(null, "1.21.10", () -> {
-						MVDrawableHelper.super_render(MVTextFieldWidget.class, this, matrices, mouseX, mouseY, delta);
-						Version.newSwitch()
-								.range("1.19.3", null, () -> {})
-								.range(null, "1.19.2", () -> {
-									if (hovered)
-										method_25352(matrices, mouseX, mouseY);
-								})
-								.run();
-					})
-					.run();
-		} finally {
-			matrix = null;
-		}
-	}
-	public final void method_25394(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-		render(matrices, mouseX, mouseY, delta);
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
+		MVDrawableHelper.extract(matrices, mouseX, mouseY, super::extractRenderState);
 	}
 	@Override
-	public final void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		render(MVDrawableHelper.getMatrices(context), mouseX, mouseY, delta);
-	}
-	
-	public void method_25352(MatrixStack matrices, int mouseX, int mouseY) { // renderTooltip
-		if (tooltip != null)
-			tooltip.render(matrices, mouseX, mouseY);
+	public final void extractRenderState(GuiGraphicsExtractor context) {
+		render(MVDrawableHelper.getMatrices(context), context.mouseX(), context.mouseY(), context.partialTicks());
 	}
 	
 	@Override
@@ -96,6 +43,14 @@ public class MVTextFieldWidget extends TextFieldWidget implements Tickable, MVEl
 	@Deprecated
 	public boolean isFocused() {
 		return isMultiFocused();
+	}
+	@Override
+	public void setMultiFocused(boolean focused) {
+		boolean prevFocused = isMultiFocused();
+		MVElement.super.setMultiFocused(focused);
+		// Characters are only received while Minecraft knows that a text field is focused
+		if (focused != prevFocused)
+			MainUtil.client.onTextInputFocusChange(this, focused && isEditable());
 	}
 	
 }

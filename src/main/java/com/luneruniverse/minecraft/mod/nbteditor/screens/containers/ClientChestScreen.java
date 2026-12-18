@@ -1,12 +1,11 @@
 package com.luneruniverse.minecraft.mod.nbteditor.screens.containers;
 
-import org.lwjgl.glfw.GLFW;
-
 import com.luneruniverse.minecraft.mod.nbteditor.NBTEditorClient;
 import com.luneruniverse.minecraft.mod.nbteditor.clientchest.ClientChestHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.clientchest.ClientChestPage;
 import com.luneruniverse.minecraft.mod.nbteditor.clientchest.DynamicItems;
 import com.luneruniverse.minecraft.mod.nbteditor.clientchest.PageLoadLevel;
+import com.luneruniverse.minecraft.mod.nbteditor.misc.MixinLink;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.EditableText;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVTooltip;
@@ -18,15 +17,16 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.LoadingScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.util.FancyConfirmScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.NamedTextFieldWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.platform.InputConstants;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
 public class ClientChestScreen extends ClientHandledScreen {
 	
@@ -48,11 +48,11 @@ public class ClientChestScreen extends ClientHandledScreen {
 					
 					if (!pageData.isInThisVersion()) {
 						NBTEditorClient.CURSOR_MANAGER.closeRoot();
-						MainUtil.client.setScreen(new ClientChestDataVersionScreen(pageData.dataVersion()));
+						MainUtil.client.gui.setScreen(new ClientChestDataVersionScreen(pageData.dataVersion()));
 						return;
 					}
 					
-					if (MainUtil.client.currentScreen instanceof ClientChestScreen screen) {
+					if (MainUtil.client.gui.screen() instanceof ClientChestScreen screen) {
 						screen.setPageData(pageData);
 						MainUtil.setTextFieldValueSilently(screen.pageField, (PAGE + 1) + "", true);
 						screen.updatePageNavigation();
@@ -68,11 +68,11 @@ public class ClientChestScreen extends ClientHandledScreen {
 	private DynamicItems dynamicItems;
 	private boolean navigationClicked;
 	private NamedTextFieldWidget nameField;
-	private ButtonWidget prevPage;
-	private TextFieldWidget pageField;
-	private ButtonWidget nextPage;
-	private ButtonWidget prevPageJump;
-	private ButtonWidget nextPageJump;
+	private Button prevPage;
+	private EditBox pageField;
+	private Button nextPage;
+	private Button prevPageJump;
+	private Button nextPageJump;
 	
 	private ClientChestScreen() {
 		super(new ClientScreenHandler(6), TextInst.translatable("nbteditor.client_chest"));
@@ -80,36 +80,37 @@ public class ClientChestScreen extends ClientHandledScreen {
 	private void setPageData(ClientChestPage pageData) {
 		ItemStack[] items = pageData.getItemsOrThrow();
 		for (int i = 0; i < items.length; i++)
-			handler.getSlot(i).setStackNoCallbacks(items[i] == null ? ItemStack.EMPTY : items[i].copy());
+			menu.getSlot(i).set(items[i] == null ? ItemStack.EMPTY : items[i].copy());
 		dynamicItems = pageData.dynamicItems();
 	}
 	
 	@Override
 	protected void init() {
-		this.clearChildren();
+		this.clearWidgets();
 		super.init();
-		x += 87 / 2;
+		leftPos += 87 / 2;
+		updateSlotWidgets(); // The slots were already positioned with the old leftPos
 		
-		nameField = new NamedTextFieldWidget(this.x - 87, this.y, 83, 16) {
+		nameField = new NamedTextFieldWidget(this.leftPos - 87, this.topPos, 83, 16) {
 			@Override
-			public boolean mouseClicked(Click click, boolean handled) {
+			public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 				boolean output = super.mouseClicked(click, handled);
 				if (output)
 					navigationClicked = true;
 				return output;
 			}
 			@Override
-			public boolean keyPressed(KeyInput input) {
-				if (input.key() == GLFW.GLFW_KEY_ENTER && !nameField.isValid()) {
+			public boolean keyPressed(KeyEvent input) {
+				if (input.key() == InputConstants.KEY_RETURN && !nameField.isValid()) {
 					nameField.setValid(true);
-					ClientChestHelper.setNameOfPage(PAGE, nameField.getText());
+					ClientChestHelper.setNameOfPage(PAGE, nameField.getValue());
 					return true;
 				}
 				return super.keyPressed(input);
 			}
 		}.name(TextInst.translatable("nbteditor.client_chest.page_name"));
 		nameField.setMaxLength(Integer.MAX_VALUE);
-		nameField.setChangedListener(name -> {
+		nameField.setResponder(name -> {
 			if (NBTEditorClient.CLIENT_CHEST.isNameUsedByOther(name, PAGE)) {
 				nameField.setValid(false);
 				return;
@@ -117,11 +118,11 @@ public class ClientChestScreen extends ClientHandledScreen {
 			nameField.setValid(true);
 			ClientChestHelper.setNameOfPage(PAGE, name);
 		});
-		this.addDrawableChild(nameField);
+		this.addRenderableWidget(nameField);
 		
-		pageField = new TextFieldWidget(textRenderer, this.x - 63, this.y + 22, 35, 16, TextInst.of("")) {
+		pageField = new EditBox(font, this.leftPos - 63, this.topPos + 22, 35, 16, TextInst.of("")) {
 			@Override
-			public boolean mouseClicked(Click click, boolean handled) {
+			public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 				boolean output = super.mouseClicked(click, handled);
 				if (output)
 					navigationClicked = true;
@@ -129,8 +130,8 @@ public class ClientChestScreen extends ClientHandledScreen {
 			}
 		};
 		pageField.setMaxLength((NBTEditorClient.CLIENT_CHEST.getPageCount() + "").length());
-		pageField.setText((PAGE + 1) + "");
-		pageField.setChangedListener(str -> {
+		pageField.setValue((PAGE + 1) + "");
+		pageField.setResponder(str -> {
 			if (str.isEmpty() || str.equals("+") || str.equals("-"))
 				return;
 			
@@ -140,8 +141,8 @@ public class ClientChestScreen extends ClientHandledScreen {
 				show();
 			}
 		});
-		pageField.setTextPredicate(MainUtil.intPredicate(() -> 0, NBTEditorClient.CLIENT_CHEST::getPageCount, true));
-		this.addDrawableChild(pageField);
+		pageField.setFilter(MainUtil.intPredicate(() -> 0, NBTEditorClient.CLIENT_CHEST::getPageCount, true));
+		this.addRenderableWidget(pageField);
 		
 		EditableText prevKeybind = TextInst.translatable("nbteditor.keybind.page.down");
 		EditableText nextKeybind = TextInst.translatable("nbteditor.keybind.page.up");
@@ -151,31 +152,31 @@ public class ClientChestScreen extends ClientHandledScreen {
 			nextKeybind = temp;
 		}
 		
-		this.addDrawableChild(prevPage = MVMisc.newButton(this.x - 87, this.y + 20, 20, 20, TextInst.of("<"), btn -> {
+		this.addRenderableWidget(prevPage = MVMisc.newButton(this.leftPos - 87, this.topPos + 20, 20, 20, TextInst.of("<"), btn -> {
 			navigationClicked = true;
 			prevPage();
 		}, ConfigScreen.isKeybindsHidden() ? null : new MVTooltip(TextInst.literal("")
 				.append(prevKeybind).append(TextInst.translatable("nbteditor.keybind.page.prev")))));
 		
-		this.addDrawableChild(nextPage = MVMisc.newButton(this.x - 24, this.y + 20, 20, 20, TextInst.of(">"), btn -> {
+		this.addRenderableWidget(nextPage = MVMisc.newButton(this.leftPos - 24, this.topPos + 20, 20, 20, TextInst.of(">"), btn -> {
 			navigationClicked = true;
 			nextPage();
 		}, ConfigScreen.isKeybindsHidden() ? null : new MVTooltip(TextInst.literal("")
 				.append(nextKeybind).append(TextInst.translatable("nbteditor.keybind.page.next")))));
 		
-		this.addDrawableChild(prevPageJump = MVMisc.newButton(this.x - 87, this.y + 44, 39, 20, TextInst.of("<<"), btn -> {
+		this.addRenderableWidget(prevPageJump = MVMisc.newButton(this.leftPos - 87, this.topPos + 44, 39, 20, TextInst.of("<<"), btn -> {
 			navigationClicked = true;
 			prevPageJump();
 		}, ConfigScreen.isKeybindsHidden() ? null : new MVTooltip(TextInst.translatable("nbteditor.keybind.page.shift")
 				.append(prevKeybind).append(TextInst.translatable("nbteditor.keybind.page.prev_jump")))));
 		
-		this.addDrawableChild(nextPageJump = MVMisc.newButton(this.x - 43, this.y + 44, 39, 20, TextInst.of(">>"), btn -> {
+		this.addRenderableWidget(nextPageJump = MVMisc.newButton(this.leftPos - 43, this.topPos + 44, 39, 20, TextInst.of(">>"), btn -> {
 			navigationClicked = true;
 			nextPageJump();
 		}, ConfigScreen.isKeybindsHidden() ? null : new MVTooltip(TextInst.translatable("nbteditor.keybind.page.shift")
 				.append(nextKeybind).append(TextInst.translatable("nbteditor.keybind.page.next_jump")))));
 		
-		this.addDrawableChild(MVMisc.newButton(this.x - 87, this.y + 68, 83, 20, ConfigScreen.isLockSlots() ? TextInst.translatable("nbteditor.client_chest.slots.unlock") : TextInst.translatable("nbteditor.client_chest.slots.lock"), btn -> {
+		this.addRenderableWidget(MVMisc.newButton(this.leftPos - 87, this.topPos + 68, 83, 20, ConfigScreen.isLockSlots() ? TextInst.translatable("nbteditor.client_chest.slots.unlock") : TextInst.translatable("nbteditor.client_chest.slots.lock"), btn -> {
 			navigationClicked = true;
 			if (ConfigScreen.isLockSlotsRequired()) {
 				btn.active = false;
@@ -185,21 +186,21 @@ public class ClientChestScreen extends ClientHandledScreen {
 			btn.setMessage(ConfigScreen.isLockSlots() ? TextInst.translatable("nbteditor.client_chest.slots.unlock") : TextInst.translatable("nbteditor.client_chest.slots.lock"));
 		})).active = !ConfigScreen.isLockSlotsRequired();
 		
-		this.addDrawableChild(MVMisc.newButton(this.x - 87, this.y + 92, 83, 20, TextInst.translatable("nbteditor.client_chest.reload_page"), btn -> {
+		this.addRenderableWidget(MVMisc.newButton(this.leftPos - 87, this.topPos + 92, 83, 20, TextInst.translatable("nbteditor.client_chest.reload_page"), btn -> {
 			navigationClicked = true;
-			LoadingScreen.show(ClientChestHelper.reloadPage(PAGE), this::close, (loaded, pageData) -> show());
+			LoadingScreen.show(ClientChestHelper.reloadPage(PAGE), this::onClose, (loaded, pageData) -> show());
 		}));
 		
-		this.addDrawableChild(MVMisc.newButton(this.x - 87, this.y + 116, 83, 20, TextInst.translatable("nbteditor.client_chest.clear_page"), btn -> {
+		this.addRenderableWidget(MVMisc.newButton(this.leftPos - 87, this.topPos + 116, 83, 20, TextInst.translatable("nbteditor.client_chest.clear_page"), btn -> {
 			navigationClicked = true;
-			client.setScreen(new FancyConfirmScreen(value -> {
+			minecraft.gui.setScreen(new FancyConfirmScreen(value -> {
 				if (value) {
-					handler.getInventory().clear();
+					menu.getContainer().clearContent();
 					dynamicItems = new DynamicItems();
 					save();
 				}
 				
-				client.setScreen(ClientChestScreen.this);
+				minecraft.gui.setScreen(ClientChestScreen.this);
 			}, TextInst.translatable("nbteditor.client_chest.clear_page.title"), TextInst.translatable("nbteditor.client_chest.clear_page.desc"),
 					TextInst.translatable("nbteditor.client_chest.clear_page.yes"), TextInst.translatable("nbteditor.client_chest.clear_page.no")));
 		}));
@@ -208,7 +209,7 @@ public class ClientChestScreen extends ClientHandledScreen {
 		updatePageNavigation();
 	}
 	public void updatePageNavigation() {
-		nameField.setText(NBTEditorClient.CLIENT_CHEST.getNameFromPage(PAGE));
+		nameField.setValue(NBTEditorClient.CLIENT_CHEST.getNameFromPage(PAGE));
 		
 		int[] jumps = NBTEditorClient.CLIENT_CHEST.getNearestPOIs(PAGE);
 		int maxPage = NBTEditorClient.CLIENT_CHEST.getPageCount() - 1;
@@ -222,21 +223,21 @@ public class ClientChestScreen extends ClientHandledScreen {
 	}
 	
 	@Override
-	protected void handledScreenTick() {
+	protected void containerTick() {
 		nameField.tick();
 		pageField.tick();
 	}
 	
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		navigationClicked = false;
 		int keyCode = input.key();
 
-		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-			close();
+		if (keyCode == InputConstants.KEY_ESCAPE) {
+			onClose();
 			return true;
 		}
-		if (keyCode == GLFW.GLFW_KEY_PAGE_UP || keyCode == GLFW.GLFW_KEY_PAGE_DOWN) {
-			boolean prev = (keyCode == GLFW.GLFW_KEY_PAGE_DOWN);
+		if (keyCode == InputConstants.KEY_PAGEUP || keyCode == InputConstants.KEY_PAGEDOWN) {
+			boolean prev = (keyCode == InputConstants.KEY_PAGEDOWN);
 			if (ConfigScreen.isInvertedPageKeybinds())
 				prev = !prev;
 			boolean jump = MVMisc.hasShiftDown();
@@ -254,72 +255,39 @@ public class ClientChestScreen extends ClientHandledScreen {
 			return true;
 		}
 
-		if (focusedSlot != null) {
-			boolean lockedSlot = (focusedSlot.inventory == handler.getInventory() &&
-					dynamicItems.isSlotLocked(focusedSlot.getIndex()));
-			if (!lockedSlot || keyCode == GLFW.GLFW_KEY_DELETE) {
-				if (handleKeybind(keyCode, focusedSlot, ClientChestScreen::show, slot -> new ClientChestItemReference(PAGE, slot.getIndex()))) {
-					if (keyCode == GLFW.GLFW_KEY_DELETE && lockedSlot)
-						dynamicItems.remove(focusedSlot.getIndex());
+		Slot hoveredSlot = MixinLink.getHoveredSlot(this);
+		if (hoveredSlot != null) {
+			boolean lockedSlot = (hoveredSlot.container == menu.getContainer() &&
+					dynamicItems.isSlotLocked(hoveredSlot.getContainerSlot()));
+			if (!lockedSlot || keyCode == InputConstants.KEY_DELETE) {
+				if (handleKeybind(keyCode, hoveredSlot, ClientChestScreen::show, slot -> new ClientChestItemReference(PAGE, slot.getContainerSlot()))) {
+					if (keyCode == InputConstants.KEY_DELETE && lockedSlot)
+						dynamicItems.remove(hoveredSlot.getContainerSlot());
 					return true;
 				}
 			}
 		}
 
-		return !this.nameField.keyPressed(input) && !this.nameField.isActive() &&
-				!this.pageField.keyPressed(input) && !this.pageField.isActive()
+		return !this.nameField.keyPressed(input) && !this.nameField.canConsumeInput() &&
+				!this.pageField.keyPressed(input) && !this.pageField.canConsumeInput()
 				? super.keyPressed(input) : true;
 	}
 	
 	@Override
-	public boolean mouseClicked(Click click, boolean handled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 		navigationClicked = false;
-		MVMisc.setKeyboardRepeatEvents(this.nameField.mouseClicked(click, handled) ||
-				this.pageField.mouseClicked(click, handled));
+		nameField.mouseClicked(click, handled);
+		pageField.mouseClicked(click, handled);
 		super.mouseClicked(click, handled);
 		return true;
 	}
 	
 	@Override
-	protected void onMouseClick(Slot slot, int slotId, int button, SlotActionType actionType) {
+	protected void slotClicked(Slot slot, int slotId, int button, ContainerInput actionType) {
 		if (navigationClicked)
 			return;
-
-		// In non-creative modes, prevent server desync by restricting inventory interactions
-		if (!MainUtil.client.interactionManager.getCurrentGameMode().isCreative()) {
-			if (slot != null && slot.inventory == MainUtil.client.player.getInventory()) {
-				// Clicking player inventory slot - close item into cursor to prevent desync
-				// Don't allow picking up items from player inventory
-				if (actionType == SlotActionType.PICKUP || actionType == SlotActionType.QUICK_MOVE ||
-					actionType == SlotActionType.CLONE || actionType == SlotActionType.THROW) {
-					return; // Block these actions on player inventory
-				}
-			}
-
-			// When placing items INTO player inventory from cursor
-			if (slot != null && slot.inventory == MainUtil.client.player.getInventory() &&
-				!handler.getCursorStack().isEmpty() && actionType == SlotActionType.PICKUP) {
-				// Allow placing but only client-side (don't sync to server)
-				ItemStack cursor = handler.getCursorStack();
-				ItemStack slotStack = slot.getStack();
-
-				if (slotStack.isEmpty()) {
-					slot.setStackNoCallbacks(cursor.copy());
-					handler.setCursorStack(ItemStack.EMPTY);
-				} else if (ItemStack.areItemsAndComponentsEqual(cursor, slotStack)) {
-					int space = slotStack.getMaxCount() - slotStack.getCount();
-					int toAdd = Math.min(space, cursor.getCount());
-					slotStack.setCount(slotStack.getCount() + toAdd);
-					cursor.setCount(cursor.getCount() - toAdd);
-					if (cursor.isEmpty())
-						handler.setCursorStack(ItemStack.EMPTY);
-				}
-				onChange();
-				return;
-			}
-		}
-
-		super.onMouseClick(slot, slotId, button, actionType);
+		
+		super.slotClicked(slot, slotId, button, actionType);
 	}
 	@Override
 	public boolean allowEnchantmentCombine() {
@@ -341,26 +309,26 @@ public class ClientChestScreen extends ClientHandledScreen {
 	
 	private void save() {
 		ItemStack[] items = new ItemStack[54];
-		for (int i = 0; i < handler.getInventory().size(); i++)
-			items[i] = handler.getInventory().getStack(i).copy();
+		for (int i = 0; i < menu.getContainer().getContainerSize(); i++)
+			items[i] = menu.getContainer().getItem(i).copy();
 		
 		ClientChestHelper.setPage(PAGE, items, dynamicItems);
 	}
 	
 	@Override
-	protected Text getRenderedTitle() {
+	protected Component getRenderedTitle() {
 		EditableText title = TextInst.copy(this.title).append(" (" + (PAGE + 1) + ")");
 		return NBTEditorClient.CLIENT_CHEST.isProcessingPage(PAGE) ? title.append("*") : title;
 	}
 	
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return true;
 	}
 	
 	@Override
 	public void removed() {
-		MVMisc.setKeyboardRepeatEvents(false);
+		// the client chest has no server side menu to close
 	}
 	
 	private void prevPage() {

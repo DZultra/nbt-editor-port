@@ -13,17 +13,19 @@ import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
 import com.luneruniverse.minecraft.mod.nbteditor.util.StyleUtil;
 import com.mojang.brigadier.StringReader;
 
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.HoverEvent;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
+
 public class FancyText {
 	
-	public static Text parse(String str, Style base) {
+	public static Component parse(String str, Style base) {
 		List<FancyTextToken> tokens = FancyTextToken.parse(new StringReader(str));
 		List<FancyTextNode> nodes = FancyTextNode.parse(tokens);
-		return gen(nodes, base.withParent(StyleUtil.RESET_STYLE));
+		return gen(nodes, base.applyTo(StyleUtil.RESET_STYLE));
 	}
 	private static EditableText gen(List<FancyTextNode> nodes, Style base) {
 		int numberOfTextNodes = nodes.stream().mapToInt(FancyTextNode::getNumberOfTextNodes).sum();
@@ -39,7 +41,7 @@ public class FancyText {
 				if (numberOfTextNodes != 1 || event.getNumberOfTextNodes() == 1) {
 					Style eventStyle = event.modifyStyle(style);
 					output.append(gen(event.contents(), eventStyle).styled(
-							genStyle -> StyleUtil.minus(genStyle.withParent(eventStyle), base)));
+							genStyle -> StyleUtil.minus(genStyle.applyTo(eventStyle), base)));
 				}
 			} else
 				style = node.modifyStyle(style);
@@ -49,8 +51,8 @@ public class FancyText {
 		return output;
 	}
 	
-	public static Map.Entry<String, Boolean> stringify(Text text, Style base) {
-		base = base.withParent(StyleUtil.RESET_STYLE);
+	public static Map.Entry<String, Boolean> stringify(Component text, Style base) {
+		base = base.applyTo(StyleUtil.RESET_STYLE);
 		StringBuilder output = new StringBuilder();
 
 		AtomicReference<Style> style = new AtomicReference<>(base);
@@ -58,12 +60,10 @@ public class FancyText {
 		AtomicReference<ClickEvent> clickEvent = new AtomicReference<>(null);
 		AtomicReference<HoverEvent> hoverEvent = new AtomicReference<>(null);
 		AtomicReference<String> insertion = new AtomicReference<>(null);
-		// Font tracking disabled in 1.21.11 - Style.getFont() returns StyleSpriteSource not Identifier
-		AtomicReference<Object> font = new AtomicReference<>(null);
+		AtomicReference<Identifier> font = new AtomicReference<>(null);
 		AtomicBoolean errors = new AtomicBoolean(false);
-		text.visit((partStyle, partText) -> {
-			// Font comparison uses Object.equals since getFont() returns StyleSpriteSource in 1.21.11
-			Object partFont = partStyle.getFont();
+		text.visitUnbounded((partStyle, partText) -> {
+			Identifier partFont = MVMisc.getFontIdentifier(partStyle);
 			if (!Objects.equals(partStyle.getClickEvent(), clickEvent.getPlain()) ||
 					!Objects.equals(partStyle.getHoverEvent(), hoverEvent.getPlain()) ||
 					!Objects.equals(partStyle.getInsertion(), insertion.getPlain()) ||
@@ -83,29 +83,27 @@ public class FancyText {
 				font.setPlain(partFont);
 				if (partStyle.getClickEvent() != null) {
 					output.append('[');
-					output.append(MVMisc.getClickEventActionName(partStyle.getClickEvent().getAction()));
+					output.append(MVMisc.getClickEventActionName(partStyle.getClickEvent().action()));
 					output.append("]{");
 					output.append(MVMisc.getClickEventValue(partStyle.getClickEvent()).replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}"));
 					output.append("}(");
 				}
 				if (partStyle.getHoverEvent() != null) {
 					output.append('[');
-					output.append(MVMisc.getHoverEventActionName(partStyle.getHoverEvent().getAction()));
+					output.append(MVMisc.getHoverEventActionName(partStyle.getHoverEvent().action()));
 					output.append(']');
-					if (partStyle.getHoverEvent().getAction() == HoverEvent.Action.SHOW_TEXT) {
-						Map.Entry<String, Boolean> showTextContents =
-								stringify(MVMisc.getHoverEventShowText(partStyle.getHoverEvent()));
+					if (partStyle.getHoverEvent() instanceof HoverEvent.ShowText(Component hoverText)) {
+						Map.Entry<String, Boolean> showTextContents = stringify(hoverText);
 						if (showTextContents.getValue())
 							errors.setPlain(true);
 						output.append('{');
 						output.append(showTextContents.getKey());
 						output.append('}');
-					} else if (partStyle.getHoverEvent().getAction() == HoverEvent.Action.SHOW_ITEM) {
+					} else if (partStyle.getHoverEvent().action() == HoverEvent.Action.SHOW_ITEM) {
 						errors.setPlain(true);
-					} else if (partStyle.getHoverEvent().getAction() == HoverEvent.Action.SHOW_ENTITY) {
+					} else if (partStyle.getHoverEvent() instanceof HoverEvent.ShowEntity(HoverEvent.EntityTooltipInfo entity)) {
 						output.append('{');
-						HoverEvent.EntityContent entity = MVMisc.getHoverEventShowEntity(partStyle.getHoverEvent());
-						output.append(entity != null ? entity.uuid.toString() : "");
+						output.append(entity.uuid);
 						output.append('}');
 						errors.setPlain(true);
 					}
@@ -116,10 +114,10 @@ public class FancyText {
 					output.append(partStyle.getInsertion().replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}"));
 					output.append("}(");
 				}
-				// Font output disabled in 1.21.11 - Style.getFont() returns StyleSpriteSource not Identifier
-				// Font styling cannot be easily serialized to string format
 				if (partFont != null) {
-					// Skip font output - just mark that font is present to track nesting
+					output.append("[font]{");
+					output.append(partFont);
+					output.append("}(");
 				}
 			}
 			
@@ -138,13 +136,13 @@ public class FancyText {
 			}
 			
 			if (changes.getColor() != null) {
-				Formatting formatting = Formatting.byName(changes.getColor().getName());
+				ChatFormatting formatting = MVMisc.getFormattingByName(changes.getColor().serialize());
 				if (formatting == null)
-					output.append("&" + changes.getColor().getHexCode());
+					output.append("&" + changes.getColor().formatValue());
 				else
-					output.append("&" + formatting.getCode());
+					output.append("&" + MVMisc.getChar(formatting));
 			}
-			if (StyleUtil.SHADOW_COLOR_EXISTS && changes.getShadowColor() != null) {
+			if (changes.getShadowColor() != null) {
 				if (changes.getShadowColor() >>> 24 == 0xFF)
 					output.append(String.format("&_#%06X;", changes.getShadowColor() & 0xFFFFFF));
 				else
@@ -182,10 +180,10 @@ public class FancyText {
 		return Map.entry(output.toString(), errors.getPlain());
 	}
 	
-	public static Text parse(String str) {
+	public static Component parse(String str) {
 		return parse(str, Style.EMPTY);
 	}
-	public static Map.Entry<String, Boolean> stringify(Text text) {
+	public static Map.Entry<String, Boolean> stringify(Component text) {
 		return stringify(text, Style.EMPTY);
 	}
 	

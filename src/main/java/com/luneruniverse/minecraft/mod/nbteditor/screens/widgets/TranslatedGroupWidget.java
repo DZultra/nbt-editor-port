@@ -1,17 +1,17 @@
 package com.luneruniverse.minecraft.mod.nbteditor.screens.widgets;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.Drawable;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import net.minecraft.client.gui.components.Renderable;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.input.MouseButtonEvent;
 
 public class TranslatedGroupWidget extends GroupWidget {
 	
-	public static <T extends Drawable & Element> TranslatedGroupWidget forWidget(T widget, double x, double y, double z) {
+	public static <T extends Renderable & GuiEventListener> TranslatedGroupWidget forWidget(T widget, double x, double y, double z) {
 		TranslatedGroupWidget output = new TranslatedGroupWidget(x, y, z) {
 			@Override
-			protected void renderPre(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+			protected void renderPre(PoseStack matrices, int mouseX, int mouseY, float delta) {
 				setFocused(isMultiFocused() ? widget : null);
 			}
 		};
@@ -47,44 +47,44 @@ public class TranslatedGroupWidget extends GroupWidget {
 	}
 	
 	@Override
-	public final void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-		matrices.push();
+	public final void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
+		matrices.pushPose();
 		matrices.translate(x, y, z);
 		mouseX -= (int) x;
 		mouseY -= (int) y;
 		renderPre(matrices, mouseX, mouseY, delta);
 		super.render(matrices, mouseX, mouseY, delta);
 		renderPost(matrices, mouseX, mouseY, delta);
-		matrices.pop();
+		matrices.popPose();
 	}
-	protected void renderPre(MatrixStack matrices, int mouseX, int mouseY, float delta) {}
-	protected void renderPost(MatrixStack matrices, int mouseX, int mouseY, float delta) {}
+	protected void renderPre(PoseStack matrices, int mouseX, int mouseY, float delta) {}
+	protected void renderPost(PoseStack matrices, int mouseX, int mouseY, float delta) {}
 	
 	@Override
-	public boolean mouseClicked(Click click, boolean handled) {
-		Click translatedClick = new Click(click.x() - x, click.y() - y, click.buttonInfo());
+	public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
+		MouseButtonEvent translatedClick = new MouseButtonEvent(click.x() - x, click.y() - y, click.buttonInfo());
 		return mouseClickedPre(translatedClick, handled) ||
 				super.mouseClicked(translatedClick, handled) ||
 				mouseClickedPost(translatedClick, handled);
 	}
-	protected boolean mouseClickedPre(Click click, boolean handled) {
+	protected boolean mouseClickedPre(MouseButtonEvent click, boolean handled) {
 		return false;
 	}
-	protected boolean mouseClickedPost(Click click, boolean handled) {
+	protected boolean mouseClickedPost(MouseButtonEvent click, boolean handled) {
 		return false;
 	}
 	
 	@Override
-	public boolean mouseReleased(Click click) {
-		Click translatedClick = new Click(click.x() - x, click.y() - y, click.buttonInfo());
+	public boolean mouseReleased(MouseButtonEvent click) {
+		MouseButtonEvent translatedClick = new MouseButtonEvent(click.x() - x, click.y() - y, click.buttonInfo());
 		return mouseReleasedPre(translatedClick) ||
 				super.mouseReleased(translatedClick) ||
 				mouseReleasedPost(translatedClick);
 	}
-	protected boolean mouseReleasedPre(Click click) {
+	protected boolean mouseReleasedPre(MouseButtonEvent click) {
 		return false;
 	}
-	protected boolean mouseReleasedPost(Click click) {
+	protected boolean mouseReleasedPost(MouseButtonEvent click) {
 		return false;
 	}
 	
@@ -100,16 +100,16 @@ public class TranslatedGroupWidget extends GroupWidget {
 	protected void mouseMovedPost(double mouseX, double mouseY) {}
 	
 	@Override
-	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
-		Click translatedClick = new Click(click.x() - x, click.y() - y, click.buttonInfo());
+	public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
+		MouseButtonEvent translatedClick = new MouseButtonEvent(click.x() - x, click.y() - y, click.buttonInfo());
 		return mouseDraggedPre(translatedClick, deltaX, deltaY) ||
 				super.mouseDragged(translatedClick, deltaX, deltaY) ||
 				mouseDraggedPost(translatedClick, deltaX, deltaY);
 	}
-	protected boolean mouseDraggedPre(Click click, double deltaX, double deltaY) {
+	protected boolean mouseDraggedPre(MouseButtonEvent click, double deltaX, double deltaY) {
 		return false;
 	}
-	protected boolean mouseDraggedPost(Click click, double deltaX, double deltaY) {
+	protected boolean mouseDraggedPost(MouseButtonEvent click, double deltaX, double deltaY) {
 		return false;
 	}
 	

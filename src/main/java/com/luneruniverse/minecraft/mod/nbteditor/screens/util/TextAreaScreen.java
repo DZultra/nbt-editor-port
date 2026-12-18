@@ -11,12 +11,12 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.OverlaySupportingScreen
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.MultiLineTextFieldWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.SuggestingTextFieldWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.util.NbtFormatter;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.suggestion.Suggestions;
 
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 
 public class TextAreaScreen extends OverlaySupportingScreen {
 	
@@ -51,18 +51,17 @@ public class TextAreaScreen extends OverlaySupportingScreen {
 	@Override
 	protected void init() {
 		super.init();
-		MVMisc.setKeyboardRepeatEvents(true);
 		
-		ButtonWidget done;
-		this.addDrawableChild(done = MVMisc.newButton(20, 20, Math.min(200, width / 2 - 25), 20, ScreenTexts.DONE, btn -> {
+		Button done;
+		this.addRenderableWidget(done = MVMisc.newButton(20, 20, Math.min(200, width / 2 - 25), 20, ScreenTexts.DONE, btn -> {
 			onDone.accept(text);
-			close();
+			onClose();
 		}));
 		if (width - (done.getWidth() * 2 + 50) < 100) // When the end of the second button is near the end of the text field, it looks bad
 			done.setWidth(done.getWidth() * 2 / 3);
-		this.addDrawableChild(MVMisc.newButton(done.x + done.getWidth() + 10, 20, done.getWidth(), 20, ScreenTexts.CANCEL, btn -> close()));
+		this.addRenderableWidget(MVMisc.newButton(done.x + done.getWidth() + 10, 20, done.getWidth(), 20, ScreenTexts.CANCEL, btn -> onClose()));
 		
-		textArea = addDrawableChild(MultiLineTextFieldWidget.create(textArea, 20, 50, width - 40, height - 70, text, formatter == null ? null : str -> {
+		textArea = addRenderableWidget(MultiLineTextFieldWidget.create(textArea, 20, 50, width - 40, height - 70, text, formatter == null ? null : str -> {
 			NbtFormatter.FormatterResult formattedText = formatter.formatSafely(str);
 			done.active = formattedText.isSuccess();
 			return formattedText.text();
@@ -73,15 +72,14 @@ public class TextAreaScreen extends OverlaySupportingScreen {
 	}
 	
 	@Override
-	public void renderMain(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void renderMain(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		super.renderBackground(matrices);
 		super.renderMain(matrices, mouseX, mouseY, delta);
-		// Render deferred suggestions on top of everything else (for 1.21.11+)
 		SuggestingTextFieldWidget.renderDeferredSuggestions();
 	}
 	
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		if (getOverlay() == null && textArea.keyPressed(input))
 			return true;
 		return super.keyPressed(input);
@@ -93,13 +91,8 @@ public class TextAreaScreen extends OverlaySupportingScreen {
 	}
 	
 	@Override
-	public void close() {
-		this.client.setScreen(parent);
-	}
-	
-	@Override
-	public void removed() {
-		MVMisc.setKeyboardRepeatEvents(false);
+	public void onClose() {
+		this.minecraft.gui.setScreen(parent);
 	}
 	
 }

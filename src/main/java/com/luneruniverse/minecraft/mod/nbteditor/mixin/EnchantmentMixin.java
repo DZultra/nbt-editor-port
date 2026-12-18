@@ -7,14 +7,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.luneruniverse.minecraft.mod.nbteditor.screens.ConfigScreen;
 
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.text.Text;
+import net.minecraft.core.Holder;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.enchantment.Enchantment;
 
 @Mixin(Enchantment.class)
 public class EnchantmentMixin {
-	@Inject(method = "method_8179(I)Lnet/minecraft/class_2561;", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
-	@SuppressWarnings("target")
-	private void getName(int level, CallbackInfoReturnable<Text> info) {
-		info.setReturnValue(ConfigScreen.getEnchantNameWithMax((Enchantment) (Object) this, level));
+	@Inject(method = "getFullname(Lnet/minecraft/core/Holder;I)Lnet/minecraft/network/chat/Component;", at = @At("HEAD"), cancellable = true)
+	private static void getName(Holder<Enchantment> enchantment, int level, CallbackInfoReturnable<Component> info) {
+		info.setReturnValue(ConfigScreen.getEnchantNameWithMax(enchantment.value(), level));
 	}
 }

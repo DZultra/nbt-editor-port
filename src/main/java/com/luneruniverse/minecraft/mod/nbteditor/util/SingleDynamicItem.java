@@ -3,17 +3,17 @@ package com.luneruniverse.minecraft.mod.nbteditor.util;
 import java.util.WeakHashMap;
 
 import com.luneruniverse.minecraft.mod.nbteditor.clientchest.DynamicItems;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.networking.MVClientNetworking;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.ItemStack;
 
 public class SingleDynamicItem {
 	
 	private static final int SLOT = 0;
 	private static final WeakHashMap<SingleDynamicItem, Boolean> SINGLE_DYNAMIC_ITEMS = new WeakHashMap<>();
 	static {
-		MVClientNetworking.PlayNetworkStateEvents.Start.EVENT.register(networkHandler ->
+		ClientPlayConnectionEvents.INIT.register((handler, client) ->
 				SINGLE_DYNAMIC_ITEMS.keySet().forEach(SingleDynamicItem::tryLoad));
 	}
 	
@@ -26,7 +26,7 @@ public class SingleDynamicItem {
 		
 		SINGLE_DYNAMIC_ITEMS.put(this, true);
 	}
-	public SingleDynamicItem(NbtCompound nbt) {
+	public SingleDynamicItem(CompoundTag nbt) {
 		this.items = new DynamicItems();
 		this.items.add(SLOT, nbt, false);
 		this.item = this.items.tryLoad(SLOT);
@@ -37,7 +37,7 @@ public class SingleDynamicItem {
 	public synchronized ItemStack getItem() {
 		return item;
 	}
-	public synchronized NbtCompound getOriginalNbt() {
+	public synchronized CompoundTag getOriginalNbt() {
 		if (items.isSlot(SLOT))
 			return items.getOriginalNbt(SLOT);
 		return item.manager$serialize(true);

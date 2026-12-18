@@ -2,9 +2,9 @@ package com.luneruniverse.minecraft.mod.nbteditor.multiversion;
 
 import java.util.WeakHashMap;
 
-import net.minecraft.client.gui.Element;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 
-public interface MVElement extends Element {
+public interface MVElement extends GuiEventListener {
 	
 	static final WeakHashMap<MVElement, Boolean> _focused = new WeakHashMap<>();
 	static final WeakHashMap<MVElement, Boolean> _multiFocused = new WeakHashMap<>();
@@ -25,9 +25,6 @@ public interface MVElement extends Element {
 	}
 	public default void onMultiFocusedSet(boolean focused, boolean prevFocused) {}
 	
-	public default boolean method_25401(double mouseX, double mouseY, double amount) {
-		return mouseScrolled(mouseX, mouseY, 0, amount);
-	}
 	public default boolean mouseScrolled(double mouseX, double mouseY, double xAmount, double yAmount) {
 		return false;
 	}

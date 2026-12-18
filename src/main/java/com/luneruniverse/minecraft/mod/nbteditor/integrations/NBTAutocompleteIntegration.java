@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalBlock;
@@ -11,27 +12,31 @@ import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalEntity;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalItem;
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalNBT;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.DynamicRegistryManagerHolder;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.nbt.NBTManagers;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.context.CommandContextBuilder;
 import com.mojang.brigadier.context.StringRange;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import com.mt1006.nbt_ac.autocomplete.NbtSuggestionManager;
+import com.mojang.brigadier.tree.RootCommandNode;
 
-import net.minecraft.command.argument.ItemStringReader;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.nbt.NbtString;
-import java.util.regex.Pattern;
-import net.minecraft.util.Identifier;
+import net.minecraft.commands.arguments.item.ItemParser;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
+import net.mt1006.nbtac.autocomplete.SuggestionManager;
+import net.mt1006.nbtac.autocomplete.suggestions.CustomSuggestion;
 
 public class NBTAutocompleteIntegration extends Integration {
 
-	// Pattern for simple NBT names that don't need escaping (alphanumeric, underscore, hyphen, dot, plus)
-	// This replaces StringNbtWriter.SIMPLE_NAME which was removed in 1.21.11
-	private static final Pattern SIMPLE_NAME = Pattern.compile("[A-Za-z0-9._+-]+");
+	// From StringTagVisitor
+	private static final Pattern SIMPLE_NAME = Pattern.compile("[A-Za-z._]+[A-Za-z0-9._+-]*");
 
 	public static final Optional<NBTAutocompleteIntegration> INSTANCE = Integration.getOptional(NBTAutocompleteIntegration::new);
 	
@@ -40,7 +45,9 @@ public class NBTAutocompleteIntegration extends Integration {
 	}
 	private static Suggestion shiftSuggestion(Suggestion suggestion, int shift) {
 		Suggestion shiftedSuggestion = new Suggestion(shiftRange(suggestion.getRange(), shift), suggestion.getText(), suggestion.getTooltip());
-		NbtSuggestionManager.subtextMap.put(shiftedSuggestion, NbtSuggestionManager.subtextMap.remove(suggestion));
+		CustomSuggestion.Data data = SuggestionManager.dataMap.remove(suggestion);
+		if (data != null)
+			SuggestionManager.dataMap.put(shiftedSuggestion, data);
 		return shiftedSuggestion;
 	}
 	
@@ -48,16 +55,16 @@ public class NBTAutocompleteIntegration extends Integration {
 	
 	@Override
 	public String getModId() {
-		return "nbt_ac";
+		return "nbtac";
 	}
 	
-	private CompletableFuture<Suggestions> getSuggestions(String type, Identifier id, NbtElement nbt, List<String> path, String key, String value, int cursor, Collection<String> otherTags) {
+	private CompletableFuture<Suggestions> getSuggestions(String type, Identifier id, Tag nbt, List<String> path, String key, String value, int cursor, Collection<String> otherTags) {
 		if (value != null && otherTags != null)
 			throw new IllegalArgumentException("Both value and otherTags can't be non-null at the same time!");
 		if (key == null && value == null)
 			throw new IllegalArgumentException("Both key and value can't be null at the same time!");
 		
-		boolean components = NBTManagers.COMPONENTS_EXIST && type.equals("item");
+		boolean components = type.equals("item");
 		
 		boolean nextTagAllowed;
 		if (value == null) {
@@ -75,7 +82,7 @@ public class NBTAutocompleteIntegration extends Integration {
 		boolean firstKey = true;
 		if (nbt != null) {
 			for (String piece : path) {
-				if (nbt instanceof NbtCompound compound) {
+				if (nbt instanceof CompoundTag compound) {
 					if (firstKey && components) {
 						pathBuilder.append('[');
 						pathBuilder.append(piece);
@@ -86,7 +93,7 @@ public class NBTAutocompleteIntegration extends Integration {
 						pathBuilder.append(':');
 					}
 					nbt = compound.get(piece);
-				} else if (nbt instanceof NbtList list) {
+				} else if (nbt instanceof ListTag list) {
 					pathBuilder.append('[');
 					nbt = list.get(Integer.parseInt(piece));
 				} else
@@ -96,18 +103,18 @@ public class NBTAutocompleteIntegration extends Integration {
 		}
 		int fieldStart = pathBuilder.length();
 		if (key != null) {
-			if (nbt instanceof NbtCompound) {
+			if (nbt instanceof CompoundTag) {
 				if (firstKey && components)
 					pathBuilder.append('[');
 				else
 					pathBuilder.append('{');
-			} else if (nbt instanceof NbtList)
+			} else if (nbt instanceof ListTag)
 				pathBuilder.append('[');
 			else
 				return new SuggestionsBuilder("", 0).buildFuture();
 			fieldStart = pathBuilder.length();
 			
-			if (nbt instanceof NbtCompound) {
+			if (nbt instanceof CompoundTag) {
 				if (firstKey && components)
 					pathBuilder.append(key);
 				else {
@@ -117,7 +124,7 @@ public class NBTAutocompleteIntegration extends Integration {
 			}
 			
 			if (value != null) {
-				if (nbt instanceof NbtCompound) {
+				if (nbt instanceof CompoundTag) {
 					if (firstKey && components)
 						pathBuilder.append('=');
 					else
@@ -167,19 +174,30 @@ public class NBTAutocompleteIntegration extends Integration {
 	private String escapeKey(String key) {
 		if (key.isEmpty() || SIMPLE_NAME.matcher(key).matches())
 			return key;
-		return NbtString.escape(key);
+		return StringTag.quoteAndEscape(key);
 	}
 	private CompletableFuture<Suggestions> loadFromName(String name, String tag, boolean components) {
 		if (components) {
 			name = name.substring("item/".length());
 			int shift = name.length();
 			SuggestionsBuilder builder = new SuggestionsBuilder(name + tag, 0);
-			return new ItemStringReader(DynamicRegistryManagerHolder.get()).getSuggestions(builder).thenApply(suggestions -> {
+			if (MainUtil.client.getConnection() == null)
+				return Suggestions.empty();
+			SuggestionContext source = MainUtil.client.getConnection().getSuggestionsProvider();
+			CommandContext<SuggestionContext> context = new CommandContextBuilder<>(
+					new CommandDispatcher<SuggestionContext>(), source, new RootCommandNode<>(), 0).build(name + tag);
+			CompletableFuture<Suggestions> itemSuggestions;
+			try {
+				itemSuggestions = new ItemParser(DynamicRegistryManagerHolder.get()).fillSuggestions(context, builder);
+			} catch (CommandSyntaxException e) {
+				return Suggestions.empty();
+			}
+			return itemSuggestions.thenApply(suggestions -> {
 				return new Suggestions(shiftRange(suggestions.getRange(), -shift), suggestions.getList().stream()
 						.map(suggestion -> shiftSuggestion(suggestion, -shift)).collect(Collectors.toList()));
 			});
 		}
-		return NbtSuggestionManager.loadFromName(name, tag, new SuggestionsBuilder(tag, 0), false);
+		return SuggestionManager.get(name, tag, new SuggestionsBuilder(tag, 0), false);
 	}
 	
 	public CompletableFuture<Suggestions> getSuggestions(LocalNBT nbt, List<String> path, String key, String value, int cursor, Collection<String> otherTags) {

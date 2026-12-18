@@ -1,21 +1,23 @@
 package com.luneruniverse.minecraft.mod.nbteditor.packets;
 
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.IdentifierInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.networking.MVPacket;
 
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.util.Identifier;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-public class GetLecternBlockC2SPacket implements MVPacket {
+public class GetLecternBlockC2SPacket implements CustomPacketPayload {
 	
-	public static final Identifier ID = IdentifierInst.of("nbteditor", "get_lectern_block");
+	public static final Type<GetLecternBlockC2SPacket> TYPE = new Type<>(IdentifierInst.of("nbteditor", "get_lectern_block"));
+	public static final StreamCodec<FriendlyByteBuf, GetLecternBlockC2SPacket> CODEC =
+			CustomPacketPayload.codec(GetLecternBlockC2SPacket::write, GetLecternBlockC2SPacket::new);
 	
 	private final int requestId;
 	
 	public GetLecternBlockC2SPacket(int requestId) {
 		this.requestId = requestId;
 	}
-	public GetLecternBlockC2SPacket(PacketByteBuf payload) {
+	private GetLecternBlockC2SPacket(FriendlyByteBuf payload) {
 		this.requestId = payload.readVarInt();
 	}
 	
@@ -23,14 +25,13 @@ public class GetLecternBlockC2SPacket implements MVPacket {
 		return requestId;
 	}
 	
-	@Override
-	public void write(PacketByteBuf payload) {
+	private void write(FriendlyByteBuf payload) {
 		payload.writeVarInt(requestId);
 	}
 	
 	@Override
-	public Identifier getPacketId() {
-		return ID;
+	public Type<GetLecternBlockC2SPacket> type() {
+		return TYPE;
 	}
 	
 }

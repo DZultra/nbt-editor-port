@@ -91,7 +91,7 @@ public class UpdateCheckerThread extends Thread {
 		return new int[] {Integer.compare(aInts.length, bInts.length), Math.min(aInts.length, bInts.length)};
 	}
 	private static int[] getVersionInts(String version) {
-		return Stream.of(version.split("\\.")).mapToInt(Integer::parseInt).toArray();
+		return Stream.of(version.split("[+-]")[0].split("\\.")).mapToInt(Integer::parseInt).toArray();
 	}
 	
 }

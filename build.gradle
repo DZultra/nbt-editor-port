@@ -1,28 +1,16 @@
 plugins {
-	id 'fabric-loom' version '1.14-SNAPSHOT'
-	id 'maven-publish'
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'com.modrinth.minotaur' version "2.10.0"
 }
 
-version = project.mod_version
-group = project.maven_group
-
-base {
-	archivesName = project.archives_base_name
+loom {
+	accessWidenerPath = file("src/main/resources/nbteditor.accesswidener")
 }
 
 repositories {
-	// Add repositories to retrieve artifacts from in here.
-	// You should only use this when depending on other mods because
-	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
-	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
-	// for more information about repositories.
-	
 	exclusiveContent {
 		forRepository {
-			maven {
-				name = "Modrinth"
-				url = "https://api.modrinth.com/maven"
-			}
+			maven { url "https://api.modrinth.com/maven" }
 		}
 		filter {
 			includeGroup "maven.modrinth"
@@ -30,145 +18,374 @@ repositories {
 	}
 }
 
-loom {
-	accessWidenerPath = file("src/main/resources/nbteditor.accesswidener")
-	mixin {
-		useLegacyMixinAp = true
-		defaultRefmapName = "nbteditor-refmap.json"
-	}
-}
-
 dependencies {
-	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	
-	// Fabric API. This is technically optional, but you probably want it anyway.
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-	
-	// Uncomment the following line to enable the deprecated Fabric API modules. 
-	// These are included in the Fabric API production distribution and allow you to update your mod to the latest modules at a later more convenient time.
-	
-	// modImplementation "net.fabricmc.fabric-api:fabric-api-deprecated:${project.fabric_version}"
-	
-	implementation files("nbteditor_1.17/build/devlibs/nbteditor_1.17-0.0.0-dev.jar")
-	
-	modImplementation "maven.modrinth:modmenu:17.0.0"
-	modImplementation "maven.modrinth:nbt-autocomplete:utAed06o"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Optional integrations
+	implementation "maven.modrinth:modmenu:${project.mod_menu}"
+	implementation "maven.modrinth:nbt-autocomplete:${project.nbt_autocomplete}"
 }
 
 processResources {
-	inputs.property "version", project.version
-	
+	def expandProps = [
+			"version"           : project.version,
+			"loader_version"    : project.loader_version,
+			"proper_mc_version" : project.proper_mc_version,
+			"fabric_api_version": project.fabric_api_version
+	]
+	inputs.properties expandProps
+
 	filesMatching("fabric.mod.json") {
-		expand "version": inputs.properties.version
+		expand expandProps
+	}
+}
+
+java {
+	withSourcesJar()
+}
+
+jar {
+	archiveFileName = "${project.name}-${project.version}+${project.minecraft_version}.jar"
+
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName"}
+	}
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "nbteditor_gametest"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+loom.runs.named("clientGameTest") {
+	// NBT Autocomplete declares a game test that isn't included in its jar
+	vmArg "-Dfabric.debug.disableModIds=nbtac"
+}
+
+tasks.withType(Jar).configureEach {
+	if (name == "sourcesJar") {
+		archiveFileName = "${project.name}-${project.version}+${project.minecraft_version}-sources.jar"
 	}
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
+	it.options.release = 25
 }
 
-java {
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
+// Custom AI-made gradle Tasks for Github and Modrinth publishing
+def githubRepository = "DZultra/nbt-editor-port"
+// The last commit of the original mod, which the first release notes start from
+def upstreamCommitHash = "d80ad62"
+
+// Release channels: the "main" branch holds the current stable Minecraft version. The "dev" branch for an upcoming
+// Minecraft version (snapshots, pre-releases, release candidates) only gets GitHub pre-releases; Modrinth only gets
+// builds for stable Minecraft versions, from "main" or from a branch named after that version (fixes for an older one).
+def stableBranchName = "main"
+def minecraftVersion = project.minecraft_version.toString()
+// "26.4" and "26.4.1" are stable; "26.4.1-rc-1", "26.5-pre-1", "26.5-snapshot-1" and "26w14a" are not
+def isStableMinecraft = minecraftVersion ==~ /\d+(\.\d+)+/
+// One mod version can be released for several Minecraft versions, so tags and version numbers name both
+def releaseTagName = "${project.version}+${minecraftVersion}".toString()
+def releaseTitleText = "Release ${project.version} for Minecraft ${minecraftVersion}".toString()
+def releaseUrl = "https://github.com/${githubRepository}/releases/tag/${releaseTagName.replace("+", "%2B")}"
+def currentBranch = providers.exec { commandLine "git", "rev-parse", "--abbrev-ref", "HEAD" }.standardOutput.asText.map { it.trim() }
+
+def releaseSummaryFile = layout.projectDirectory.file("release-summary.md")
+def releaseSummary = providers.fileContents(releaseSummaryFile).asBytes.map { new String(it, "UTF-8").trim() }
+// The Modrinth page description; README.md is GitHub's (it uses GitHub-only syntax and relative links).
+// Every {{name}} in it is replaced with the property of that name from gradle.properties.
+def modrinthBody = providers.fileContents(layout.projectDirectory.file("MODRINTH.md")).asBytes.map { bytes ->
+	new String(bytes, "UTF-8").replaceAll(/\{\{\s*([A-Za-z0-9_.-]+)\s*}}/) { match, String name ->
+		def value = project.findProperty(name)
+		if (value == null) {
+			throw new GradleException("MODRINTH.md uses {{${name}}}, but gradle.properties has no property '${name}'.")
+		}
+		return value.toString()
+	}
+}
+def modrinthProject = project.modrinth_project.toString()
+def modrinthToken = providers.environmentVariable("MODRINTH_TOKEN")
+
+def checkModrinthChannel = {
+	if (!isStableMinecraft) {
+		throw new GradleException("Minecraft ${minecraftVersion} is not a stable release, and Modrinth only gets stable ones. Use publishGithub, which makes a GitHub pre-release.")
+	}
+	def branch = currentBranch.get()
+	if (branch != stableBranchName && branch != minecraftVersion) {
+		throw new GradleException("Modrinth releases are made from the '${stableBranchName}' branch (or from a branch named after the stable Minecraft version, '${minecraftVersion}'), but this is '${branch}'.")
+	}
+}
+def checkModrinthProject = {
+	if (modrinthProject.isBlank()) {
+		throw new GradleException("modrinth_project in gradle.properties is empty. Set it to the slug or id of your Modrinth project.")
+	}
+}
+def checkModrinthToken = { Provider<String> token ->
+	if (token.getOrElse("").isBlank()) {
+		throw new GradleException("The MODRINTH_TOKEN environment variable is not set. Set it to a Modrinth personal access token with the \"Create versions\" and \"Write projects\" permissions.")
+	}
+}
+def checkModrinthBody = { Provider<String> body ->
+	if (body.getOrElse("").isBlank()) {
+		throw new GradleException("MODRINTH.md is missing or empty. It holds the description of the Modrinth page.")
+	}
 }
 
-compileJava.dependsOn ":nbteditor_1.17:jar"
-remapSourcesJar.dependsOn ":nbteditor_1.17:jar"
-
-import groovy.json.JsonSlurper
-import groovy.json.JsonOutput
-
-def checkRefmap(Map json) {
-	if (!(json.keySet() - ["mappings", "data"]).isEmpty())
-		return false;
-	if (!(json.data.keySet() - ["named:intermediary"]).isEmpty())
-		return false;
-	return true;
+modrinth {
+	projectId = modrinthProject
+	versionNumber = releaseTagName
+	versionName = releaseTitleText
+	versionType = "release"
+	environment = "client_only_server_optional"
+	gameVersions = [project.proper_mc_version]
+	loaders = ["fabric"]
+	uploadFile = tasks.named("jar")
+	changelog = releaseSummary.map { "Summary:\n---\n${it}\n\nDetailed Changelog:\n---\n${releaseUrl}".toString() }
+	syncBodyFrom = modrinthBody
+	dependencies {
+		required.project "fabric-api"
+		optional.version "modmenu", project.mod_menu
+		optional.version "nbt-autocomplete", project.nbt_autocomplete
+	}
 }
 
-task mergeRefmapJson {
-	dependsOn classes
-	dependsOn ":nbteditor_1.17:classes"
-	
+def validateModrinthRelease = tasks.register("validateModrinthRelease") {
+	group = "publishing"
+	description = "Checks that this is a stable release on the right branch, and that the token, the release summary and MODRINTH.md are set"
+
 	doLast {
-		File mainRefmap = file("build/classes/java/main/nbteditor-refmap.json")
-		File additionalRefmap = file("nbteditor_1.17/build/classes/java/main/nbteditor_1.17-refmap.json")
-		
-		if (!mainRefmap.exists())
-			throw new GradleException("Missing main refmap!");
-		if (!additionalRefmap.exists())
-			throw new GradleException("Missing 1.17 refmap!");
-		
-		def parser = new JsonSlurper()
-		def mainJson = parser.parse(mainRefmap)
-		def additionalJson = parser.parse(additionalRefmap)
-		
-		if (!checkRefmap(mainJson))
-			throw new GradleException("Main refmap is invalid!");
-		if (!checkRefmap(additionalJson))
-			throw new GradleException("1.17 refmap is invalid!");
-		
-		mainJson.mappings += additionalJson.mappings
-		mainJson.data["named:intermediary"] += additionalJson.data["named:intermediary"]
-		
-		mainRefmap.text = JsonOutput.prettyPrint(JsonOutput.toJson(mainJson))
+		checkModrinthChannel()
+		checkModrinthProject()
+		checkModrinthToken(modrinthToken)
+		if (releaseSummary.getOrElse("").isEmpty()) {
+			throw new GradleException("release-summary.md is missing or empty. Write the summary of this release as short bullet points into release-summary.md in the project root.")
+		}
+		// Checked here too, so a release doesn't fail after the upload
+		checkModrinthBody(modrinthBody)
 	}
 }
 
-jar {
-	inputs.property "archivesName", project.base.archivesName
-	
-	from("LICENSE") {
-		rename { "${it}_${inputs.properties.archivesName}"}
-	}
-	
-	dependsOn mergeRefmapJson
+tasks.named("compileJava") { mustRunAfter validateModrinthRelease }
+tasks.named("processResources") { mustRunAfter validateModrinthRelease }
+
+tasks.named("modrinth") {
+	dependsOn validateModrinthRelease, "build"
 }
 
-task mergeLibs(type: Jar) {
-	dependsOn remapJar
-	dependsOn ":nbteditor_1.17:remapJar"
-
-	from(zipTree(remapJar.archiveFile.get()))
-
-	from(zipTree("nbteditor_1.17/build/libs/nbteditor_1.17-0.0.0.jar")) {
-		include "**/*.class"
-	}
-
-	// Output to a temp file first to avoid read/write conflict
-	archiveFile.set(file("${buildDir}/libs/nbteditor-${project.mod_version}-merged.jar"))
-
-	doLast {
-		// Delete the intermediate remapJar output and rename merged to final name
-		def finalFile = file("${buildDir}/libs/nbteditor-${project.mod_version}.jar")
-		delete finalFile
-		file("${buildDir}/libs/nbteditor-${project.mod_version}-merged.jar").renameTo(finalFile)
+tasks.named("modrinthSyncBody") {
+	description = "Replaces the description of the Modrinth page with MODRINTH.md (only on the main branch)"
+	// Only after a successful upload, if both run
+	mustRunAfter "modrinth"
+	// The page describes the newest version, so a release for an older Minecraft version leaves it alone
+	onlyIf("the description is only synced from the '${stableBranchName}' branch") { currentBranch.get() == stableBranchName }
+	doFirst {
+		checkModrinthChannel()
+		checkModrinthProject()
+		checkModrinthToken(modrinthToken)
+		checkModrinthBody(modrinthBody)
 	}
 }
 
-build.dependsOn mergeLibs
+tasks.register("publishModrinth") {
+	group = "publishing"
+	description = "Builds the mod, uploads it to Modrinth and updates the page description from MODRINTH.md"
+	dependsOn "modrinth", "modrinthSyncBody"
+}
 
-// configure the maven publication
-publishing {
-	publications {
-		create("mavenJava", MavenPublication) {
-			artifactId = project.archives_base_name
-			from components.java
+abstract class GithubTask extends DefaultTask {
+	@Internal
+	abstract Property<String> getReleaseTag()
+
+	@Internal
+	abstract Property<String> getReleaseTitle()
+
+	// false for snapshots, pre-releases and release candidates
+	@Internal
+	abstract Property<Boolean> getStableMinecraft()
+
+	@Internal
+	abstract Property<String> getStableBranch()
+
+	@Internal
+	abstract Property<String> getRepository()
+
+	@Internal
+	abstract DirectoryProperty getProjectDirectory()
+
+	@Internal
+	ProviderFactory providerFactory
+
+	protected String run(String... command) {
+		def output = exec(command)
+		if (output.result.get().exitValue != 0) {
+			throw new GradleException("'${command.take(3).join(" ")}' failed: ${output.standardError.asText.get().trim()}")
+		}
+		return new String(output.standardOutput.asBytes.get(), "UTF-8").trim()
+	}
+
+	protected boolean succeeds(String... command) {
+		return exec(command).result.get().exitValue == 0
+	}
+
+	protected String currentBranch() {
+		return run("git", "rev-parse", "--abbrev-ref", "HEAD")
+	}
+
+	private ExecOutput exec(String... command) {
+		return providerFactory.exec {
+			it.workingDir = projectDirectory.get().asFile
+			it.commandLine = command.toList()
+			it.ignoreExitValue = true
 		}
 	}
-	
-	// See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
-	repositories {
-		// Add repositories to publish to here.
-		// Notice: This block does NOT have the same function as the block in the top level.
-		// The repositories here will be used for publishing your artifact, not for
-		// retrieving dependencies.
+}
+
+@UntrackedTask(because = "Depends on the git history and the releases on GitHub")
+abstract class GenerateGithubReleaseNotes extends GithubTask {
+	@Internal
+	abstract Property<String> getSummary()
+
+	@Internal
+	abstract Property<String> getUpstreamCommit()
+
+	@OutputFile
+	abstract RegularFileProperty getNotesFile()
+
+	@TaskAction
+	void generate() {
+		def summaryText = summary.getOrElse("")
+		if (summaryText.isEmpty()) {
+			throw new GradleException("release-summary.md is missing or empty. Write the summary of this release as short bullet points into release-summary.md in the project root.")
+		}
+
+		// Tags of releases are created on GitHub, so they may not exist locally yet
+		run("git", "fetch", "--quiet", "--tags", "origin")
+		def lastRelease = previousRelease()
+		def range = (lastRelease == null ? "${upstreamCommit.get()}..HEAD" : "refs/tags/${lastRelease}..HEAD").toString()
+		def since = lastRelease == null ? "the original mod" : lastRelease
+
+		// Every line of every commit since the last release, newest commit first
+		def changes = run("git", "log", "--no-merges", "--format=%B", range)
+				.readLines()
+				.collect { it.trim() }
+				.findAll { !it.isEmpty() && !it.toLowerCase().startsWith("co-authored-by:") }
+				.collect { "* " + it.replaceFirst(/^[*-]\s+/, "") }
+		if (changes.isEmpty()) {
+			throw new GradleException("There are no commits since the last release (${since}).")
+		}
+
+		def notes = "Summary:\n---\n${summaryText}\n\nDetailed Changelog:\n---\n${changes.join("\n")}\n"
+		notesFile.get().asFile.setText(notes.toString(), "UTF-8")
+		logger.lifecycle("Release notes for ${releaseTag.get()} (changes since ${since}):\n\n${notes}")
+	}
+
+	// The newest GitHub release whose commit is part of this branch, so releases on other branches don't count.
+	// A stable release skips pre-releases: its notes cover everything since the last stable release.
+	private String previousRelease() {
+		def releases = run("gh", "release", "list", "--repo", repository.get(), "--limit", "200",
+				// no spaces or quotes in the filter: Windows would split it when passing it to gh
+				"--json", "tagName,isPrerelease,createdAt", "--jq", "sort_by(.createdAt)|reverse|.[]|[.tagName,.isPrerelease]|@tsv")
+		for (String line : releases.readLines()) {
+			def (tag, prerelease) = line.split("\t")
+			if (stableMinecraft.get() && prerelease == "true") {
+				continue
+			}
+			if (succeeds("git", "merge-base", "--is-ancestor", "refs/tags/${tag}".toString(), "HEAD")) {
+				return tag
+			}
+		}
+		return null
 	}
 }
 
-test {
-    exclude '**/*'
+@UntrackedTask(because = "Depends on the state of the git repository")
+abstract class ValidateGithubRelease extends GithubTask {
+	@TaskAction
+	void validate() {
+		def tag = releaseTag.get()
+		if (!run("git", "tag", "--list", tag).isEmpty()) {
+			throw new GradleException("The tag ${tag} already exists. Bump the version in gradle.properties.")
+		}
+		if (!run("git", "status", "--porcelain").isEmpty()) {
+			throw new GradleException("There are uncommitted changes. Commit and push them first, so the released jar matches the tagged commit.")
+		}
+		if (run("git", "branch", "--remotes", "--contains", "HEAD").isEmpty()) {
+			throw new GradleException("The current commit is not on GitHub yet. Push it first.")
+		}
+	}
 }
+
+@UntrackedTask(because = "Creates a release on GitHub")
+abstract class PublishGithubRelease extends GithubTask {
+	@InputFile
+	abstract RegularFileProperty getNotesFile()
+
+	@InputFiles
+	abstract ConfigurableFileCollection getAssets()
+
+	@TaskAction
+	void publish() {
+		def tag = releaseTag.get()
+		def stable = stableMinecraft.get()
+		// Only a stable release from the stable branch becomes GitHub's "Latest" release
+		def latest = stable && currentBranch() == stableBranch.get()
+		def command = ["gh", "release", "create", tag,
+					   "--repo", repository.get(),
+					   "--target", run("git", "rev-parse", "HEAD"),
+					   "--title", releaseTitle.get(),
+					   "--notes-file", notesFile.get().asFile.path,
+					   latest ? "--latest" : "--latest=false"]
+		if (!stable) {
+			command.add("--prerelease")
+		}
+		command.addAll(assets.files.collect { it.path })
+		logger.lifecycle("Published " + run(command as String[]) + (stable ? "" : " as a pre-release"))
+	}
+}
+
+tasks.withType(GithubTask).configureEach {
+	group = "publishing"
+	releaseTag = releaseTagName
+	releaseTitle = releaseTitleText
+	stableMinecraft = isStableMinecraft
+	stableBranch = stableBranchName
+	repository = githubRepository
+	projectDirectory = layout.projectDirectory
+	providerFactory = providers
+}
+
+def generateGithubReleaseNotes = tasks.register("generateGithubReleaseNotes", GenerateGithubReleaseNotes) {
+	description = "Previews the GitHub release notes without publishing anything"
+	summary = releaseSummary
+	upstreamCommit = upstreamCommitHash
+	notesFile = layout.buildDirectory.file("github-release-notes.md")
+}
+
+def validateGithubRelease = tasks.register("validateGithubRelease", ValidateGithubRelease) {
+	description = "Checks that the version is new and that everything is committed and pushed"
+	// Generating the notes fetches the tags and remote branches checked here
+	dependsOn generateGithubReleaseNotes
+}
+
+tasks.named("compileJava") { mustRunAfter validateGithubRelease }
+tasks.named("processResources") { mustRunAfter validateGithubRelease }
+
+def publishGithub = tasks.register("publishGithub", PublishGithubRelease) {
+	description = "Builds the mod and creates a GitHub release with the jars (a pre-release for snapshots, pre-releases and release candidates)"
+	dependsOn validateGithubRelease, "build"
+	notesFile = generateGithubReleaseNotes.flatMap { it.notesFile }
+	assets.from(tasks.named("jar"), tasks.named("sourcesJar"))
+}
+
+// The Modrinth changelog links to the GitHub release, so create that one first
+tasks.named("modrinth") { mustRunAfter publishGithub }

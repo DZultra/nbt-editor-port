@@ -1,11 +1,12 @@
 package com.luneruniverse.minecraft.mod.nbteditor.containers;
 
+import java.util.Map;
+
 import com.luneruniverse.minecraft.mod.nbteditor.localnbt.LocalBlock;
-import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.TagNames;
+import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.ItemTagReferences;
 import com.luneruniverse.minecraft.mod.nbteditor.util.BlockStateProperties;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Patches MC-48453
@@ -21,15 +22,15 @@ public class ChiseledBookshelfContainerIO extends BlockEntityTagContainerIO {
 		int output = super.writeItem(container, contents);
 		
 		contents = readItem(container);
-		NbtCompound blockStatesTag = container.manager$getNbt().getCompound(TagNames.BLOCK_STATE_TAG).orElse(new NbtCompound());
+		Map<String, String> blockStates = ItemTagReferences.BLOCK_STATE.get(container);
 		for (int i = 0; i < 6; i++) {
 			String state = "slot_" + i + "_occupied";
 			if (contents[i] != null && !contents[i].isEmpty())
-				blockStatesTag.putString(state, "true");
+				blockStates.put(state, "true");
 			else
-				blockStatesTag.remove(state);
+				blockStates.remove(state);
 		}
-		container.manager$modifyNbt(nbt -> nbt.put(TagNames.BLOCK_STATE_TAG, blockStatesTag));
+		ItemTagReferences.BLOCK_STATE.set(container, blockStates);
 		
 		return output;
 	}

@@ -10,31 +10,26 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.ClientCommandInternals;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.input.KeyEvent;
 
 @Mixin(ChatScreen.class)
 public class ChatScreenMixin {
 	@Shadow
-	protected TextFieldWidget chatField;
+	protected EditBox input;
 
-	// 1.21.11: keyPressed(KeyInput) instead of keyPressed(int, int, int)
-	@Inject(method = "keyPressed(Lnet/minecraft/client/input/KeyInput;)Z", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/ChatScreen;sendMessage(Ljava/lang/String;Z)V"), cancellable = true)
-	private void enterPressed(KeyInput keyInput, CallbackInfoReturnable<Boolean> info) {
-		enterPressed_impl(info);
-	}
-
-	private void enterPressed_impl(CallbackInfoReturnable<Boolean> info) {
-		String text = StringUtils.normalizeSpace(chatField.getText().trim());
+	@Inject(method = "keyPressed(Lnet/minecraft/client/input/KeyEvent;)Z", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/ChatScreen;handleChatInput(Ljava/lang/String;Z)V"), cancellable = true)
+	private void enterPressed(KeyEvent keyInput, CallbackInfoReturnable<Boolean> info) {
+		String text = StringUtils.normalizeSpace(input.getValue().trim());
 		if (text.isEmpty() || text.length() <= 256)
 			return;
 		if (text.charAt(0) == '/' && ClientCommandInternals.executeCommand(text.substring(1))) {
-			MainUtil.client.inGameHud.getChatHud().addToMessageHistory(text);
-			if (MainUtil.client.currentScreen instanceof ChatScreen)
-				MainUtil.client.setScreen(null);
+			MainUtil.client.gui.hud.getChat().addRecentChat(text);
+			if (MainUtil.client.gui.screen() instanceof ChatScreen)
+				MainUtil.client.gui.setScreen(null);
 			info.setReturnValue(true);
 		} else
-			chatField.text = (text.length() <= 256 ? text : text.substring(0, 256));
+			input.value = (text.length() <= 256 ? text : text.substring(0, 256));
 	}
 }

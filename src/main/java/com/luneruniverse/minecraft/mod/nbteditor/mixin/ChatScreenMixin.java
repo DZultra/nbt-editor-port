@@ -12,27 +12,27 @@ import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.ConfigScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.input.KeyEvent;
 
 @Mixin(ChatScreen.class)
 public class ChatScreenMixin {
-	@ModifyArg(method = "init", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/widget/TextFieldWidget;setMaxLength(I)V"), index = 0)
+	@ModifyArg(method = "init", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/EditBox;setMaxLength(I)V"), index = 0)
 	private int setMaxLength(int length) {
 		if (ConfigScreen.isChatLimitExtended())
 			return Integer.MAX_VALUE;
 		return length;
 	}
 
-	@Inject(method = "render", at = @At("HEAD"))
-	private void render(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo info) {
+	@Inject(method = "extractRenderState", at = @At("HEAD"))
+	private void extractRenderState(GuiGraphicsExtractor context, CallbackInfo info) {
 		MixinLink.renderChatLimitWarning((ChatScreen) (Object) this, MVDrawableHelper.getMatrices(context));
 	}
 
-	@Inject(method = "keyPressed(Lnet/minecraft/client/input/KeyInput;)Z", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MinecraftClient;setScreen(Lnet/minecraft/client/gui/screen/Screen;)V"), cancellable = true)
-	private void keyPressed(KeyInput keyInput, CallbackInfoReturnable<Boolean> info) {
-		if (!(MainUtil.client.currentScreen instanceof ChatScreen)) {
+	@Inject(method = "keyPressed(Lnet/minecraft/client/input/KeyEvent;)Z", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"), cancellable = true)
+	private void keyPressed(KeyEvent keyInput, CallbackInfoReturnable<Boolean> info) {
+		if (!(MainUtil.client.gui.screen() instanceof ChatScreen)) {
 			info.setReturnValue(true);
 			info.cancel();
 		}

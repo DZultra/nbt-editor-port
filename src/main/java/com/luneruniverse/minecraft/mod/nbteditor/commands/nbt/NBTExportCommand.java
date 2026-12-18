@@ -28,12 +28,12 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 public class NBTExportCommand extends ClientCommand {
 	
@@ -58,23 +58,21 @@ public class NBTExportCommand extends ClientCommand {
 		stripEntityTags(output.getNBT(), tags);
 		return output;
 	}
-	private static void stripEntityTags(NbtCompound nbt, String... tags) {
+	private static void stripEntityTags(CompoundTag nbt, String... tags) {
 		for (String tag : tags)
 			nbt.remove(tag);
-		for (NbtElement passenger : nbt.getListOrEmpty("Passengers"))
-			stripEntityTags((NbtCompound) passenger, tags);
+		for (Tag passenger : nbt.getListOrEmpty("Passengers"))
+			stripEntityTags((CompoundTag) passenger, tags);
 	}
 	
 	private static String getItemArgs(ItemStack item) {
 		return MVRegistry.ITEM.getId(item.getItem()).toString() + NBTManagers.ITEM.getNbtString(item) + " " + item.getCount();
 	}
 	private static String getBlockArgs(LocalBlock block) {
-		// 1.21.11: asString() returns Optional
-		return block.getId().toString() + block.getState().toString() + (block.getNBT() == null ? "" : block.getNBT().asString().orElse(""));
+		return block.getId().toString() + block.getState().toString() + (block.getNBT() == null ? "" : block.getNBT());
 	}
 	private static String getEntityArgs(LocalEntity entity) {
-		// 1.21.11: asString() returns Optional
-		return entity.getId().toString() + " ~ ~ ~" + (entity.getNBT() == null ? "" : " " + entity.getNBT().asString().orElse(""));
+		return entity.getId().toString() + " ~ ~ ~" + (entity.getNBT() == null ? "" : " " + entity.getNBT());
 	}
 	
 	private static String getCommand(String itemPrefix, String blockPrefix, String entityPrefix, LocalNBT nbt, boolean stripEntityUUIDs) {
@@ -95,8 +93,8 @@ public class NBTExportCommand extends ClientCommand {
 	}
 	
 	private static void exportToClipboard(String str) {
-		MainUtil.client.keyboard.setClipboard(str);
-		MainUtil.client.player.sendMessage(TextInst.translatable("nbteditor.nbt.export.copied"), false);
+		MainUtil.client.keyboardHandler.setClipboard(str);
+		MainUtil.client.player.sendSystemMessage(TextInst.translatable("nbteditor.nbt.export.copied"));
 	}
 	
 	private static String getNextUniqueName(File dir, String name, String extension) {
@@ -112,19 +110,19 @@ public class NBTExportCommand extends ClientCommand {
 		}
 	}
 
-	private static void exportToFile(NbtCompound nbt, String name) {
+	private static void exportToFile(CompoundTag nbt, String name) {
 		try {
 			if (!exportDir.exists())
 				Files.createDirectory(exportDir.toPath());
 			File output = new File(exportDir, getNextUniqueName(exportDir, name, ".nbt"));
 			nbt.putInt("DataVersion", Version.getDataVersion());
 			MVMisc.writeCompressedNbt(nbt, output);
-			MainUtil.client.player.sendMessage(TextUtil.attachFileTextOptions(TextInst.translatable("nbteditor.nbt.export.file.success",
-					TextInst.literal(output.getName()).formatted(Formatting.UNDERLINE).styled(style ->
-					style.withClickEvent(new ClickEvent.OpenFile(output.getAbsolutePath())))), output), false);
+			MainUtil.client.player.sendSystemMessage(TextUtil.attachFileTextOptions(TextInst.translatable("nbteditor.nbt.export.file.success",
+					TextInst.literal(output.getName()).formatted(ChatFormatting.UNDERLINE).styled(style ->
+					style.withClickEvent(new ClickEvent.OpenFile(output.getAbsolutePath())))), output));
 		} catch (Exception e) {
 			NBTEditor.LOGGER.error("Error while exporting item", e);
-			MainUtil.client.player.sendMessage(TextInst.translatable("nbteditor.nbt.export.file.error", e.getMessage()), false);
+			MainUtil.client.player.sendSystemMessage(TextInst.translatable("nbteditor.nbt.export.file.error", e.getMessage()));
 		}
 	}
 	
@@ -161,7 +159,7 @@ public class NBTExportCommand extends ClientCommand {
 					if (localNBT instanceof LocalEntity localEntity)
 						localNBT = stripEntityTags(localEntity, "UUID", "Pos");
 					localNBT.toItem().ifPresentOrElse(MainUtil::getWithMessage,
-							() -> MainUtil.client.player.sendMessage(TextInst.translatable("nbteditor.nbt.export.item.error"), false));
+							() -> MainUtil.client.player.sendSystemMessage(TextInst.translatable("nbteditor.nbt.export.item.error")));
 				});
 				return Command.SINGLE_SUCCESS;
 			})).then(literal("file").then(argument("name", StringArgumentType.greedyString()).executes(context -> {

@@ -1,83 +1,54 @@
-accessWidener v1 named
+accessWidener v2 official
 
-accessible class net/minecraft/client/gui/screen/ingame/CreativeInventoryScreen$CreativeSlot
-accessible field net/minecraft/client/gui/screen/ingame/CreativeInventoryScreen$CreativeSlot slot Lnet/minecraft/screen/slot/Slot;
+accessible class net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen$SlotWrapper
+accessible field net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen$SlotWrapper target Lnet/minecraft/world/inventory/Slot;
 
-accessible field net/minecraft/nbt/NbtTypes VALUES [Lnet/minecraft/nbt/NbtType;
+accessible field net/minecraft/nbt/TagTypes TYPES [Lnet/minecraft/nbt/TagType;
 
-accessible field net/minecraft/client/gui/widget/TextFieldWidget text Ljava/lang/String;
+accessible field net/minecraft/client/gui/components/EditBox value Ljava/lang/String;
 
-accessible method net/minecraft/client/gui/screen/Screen addDrawableChild (Lnet/minecraft/client/gui/Element;)Lnet/minecraft/client/gui/Element;
+accessible method net/minecraft/client/gui/screens/Screen addRenderableWidget (Lnet/minecraft/client/gui/components/events/GuiEventListener;)Lnet/minecraft/client/gui/components/events/GuiEventListener;
 
-accessible method net/minecraft/client/gui/screen/ingame/HandledScreens register (Lnet/minecraft/screen/ScreenHandlerType;Lnet/minecraft/client/gui/screen/ingame/HandledScreens$Provider;)V
-accessible class net/minecraft/client/gui/screen/ingame/HandledScreens$Provider
+accessible field net/minecraft/client/gui/components/AbstractWidget x I
+accessible field net/minecraft/client/gui/components/AbstractWidget y I
+accessible field net/minecraft/client/gui/components/AbstractWidget visible Z
+extendable method net/minecraft/client/gui/components/AbstractWidget extractRenderState (Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
 
-accessible field net/minecraft/client/gui/widget/ClickableWidget x I
-accessible field net/minecraft/client/gui/widget/ClickableWidget y I
+accessible field net/minecraft/network/chat/Style bold Ljava/lang/Boolean;
+accessible field net/minecraft/network/chat/Style font Lnet/minecraft/network/chat/FontDescription;
+accessible field net/minecraft/network/chat/Style italic Ljava/lang/Boolean;
+accessible field net/minecraft/network/chat/Style underlined Ljava/lang/Boolean;
+accessible field net/minecraft/network/chat/Style strikethrough Ljava/lang/Boolean;
+accessible field net/minecraft/network/chat/Style obfuscated Ljava/lang/Boolean;
 
-accessible field net/minecraft/text/Style bold Ljava/lang/Boolean;
-accessible field net/minecraft/text/Style italic Ljava/lang/Boolean;
-accessible field net/minecraft/text/Style underlined Ljava/lang/Boolean;
-accessible field net/minecraft/text/Style strikethrough Ljava/lang/Boolean;
-accessible field net/minecraft/text/Style obfuscated Ljava/lang/Boolean;
-# REMOVED in 1.21.11: accessible field net/minecraft/text/Style font Lnet/minecraft/util/Identifier;
+accessible field net/minecraft/client/gui/components/CommandSuggestions keepSuggestions Z
+accessible field net/minecraft/client/gui/components/CommandSuggestions suggestions Lnet/minecraft/client/gui/components/CommandSuggestions$SuggestionsList;
+accessible field net/minecraft/client/gui/components/CommandSuggestions pendingSuggestions Ljava/util/concurrent/CompletableFuture;
+extendable method net/minecraft/client/gui/components/CommandSuggestions formatChat (Ljava/lang/String;I)Lnet/minecraft/util/FormattedCharSequence;
+accessible field net/minecraft/client/gui/components/CommandSuggestions$SuggestionsList rect Lnet/minecraft/client/renderer/Rect2i;
 
-extendable method net/minecraft/client/gui/widget/ClickableWidget render (Lnet/minecraft/client/gui/DrawContext;IIF)V
+accessible field net/minecraft/network/syncher/SynchedEntityData$DataItem initialValue Ljava/lang/Object;
 
-# REMOVED in 1.21.11: accessible class net/minecraft/client/render/RenderLayer$MultiPhaseParameters
-# REMOVED in 1.21.11: accessible class net/minecraft/client/render/RenderPhase$ShaderProgram
+accessible field net/minecraft/commands/arguments/blocks/BlockInput tag Lnet/minecraft/nbt/CompoundTag;
 
-accessible field net/minecraft/client/gui/screen/ChatInputSuggestor parse Lcom/mojang/brigadier/ParseResults;
-accessible field net/minecraft/client/gui/screen/ChatInputSuggestor completingSuggestions Z
-accessible field net/minecraft/client/gui/screen/ChatInputSuggestor window Lnet/minecraft/client/gui/screen/ChatInputSuggestor$SuggestionWindow;
-accessible field net/minecraft/client/gui/screen/ChatInputSuggestor messages Ljava/util/List;
-accessible field net/minecraft/client/gui/screen/ChatInputSuggestor pendingSuggestions Ljava/util/concurrent/CompletableFuture;
-accessible method net/minecraft/client/gui/screen/ChatInputSuggestor showCommandSuggestions ()V
-extendable method net/minecraft/client/gui/screen/ChatInputSuggestor provideRenderText (Ljava/lang/String;I)Lnet/minecraft/text/OrderedText;
-accessible field net/minecraft/client/gui/screen/ChatInputSuggestor$SuggestionWindow area Lnet/minecraft/client/util/math/Rect2i;
+accessible field net/minecraft/world/inventory/LecternMenu lectern Lnet/minecraft/world/Container;
 
-accessible field net/minecraft/entity/data/DataTracker$Entry initialValue Ljava/lang/Object;
+accessible method net/minecraft/world/level/block/entity/BlockEntity loadAdditional (Lnet/minecraft/world/level/storage/ValueInput;)V
 
-accessible field net/minecraft/command/argument/BlockStateArgument data Lnet/minecraft/nbt/NbtCompound;
+accessible field net/minecraft/core/Holder$Reference owner Lnet/minecraft/core/HolderOwner;
 
-accessible field net/minecraft/screen/LecternScreenHandler inventory Lnet/minecraft/inventory/Inventory;
+accessible field net/minecraft/client/Minecraft fontManager Lnet/minecraft/client/gui/font/FontManager;
 
-# CHANGED in 1.21.11: accessible method net/minecraft/text/Text$Serialization toJson (Lnet/minecraft/text/Text;Lnet/minecraft/registry/RegistryWrapper$WrapperLookup;)Lcom/google/gson/JsonElement;
+accessible field net/minecraft/client/gui/font/FontManager fontSets Ljava/util/Map;
 
-accessible field net/minecraft/util/Rarity formatting Lnet/minecraft/util/Formatting;
+accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen skipNextRelease Z
 
-# CHANGED in 1.21.11: accessible method net/minecraft/component/type/ItemEnchantmentsComponent <init> (Lit/unimi/dsi/fastutil/objects/Object2IntOpenHashMap;Z)V
-# REMOVED in 1.21.11: accessible field net/minecraft/component/type/ItemEnchantmentsComponent showInTooltip Z
-# REMOVED in 1.21.11: accessible field net/minecraft/item/equipment/trim/ArmorTrim showInTooltip Z
-
-accessible field net/minecraft/client/render/GameRenderer buffers Lnet/minecraft/client/render/BufferBuilderStorage;
-
-# REMOVED in 1.21.11: accessible field net/minecraft/nbt/visitor/StringNbtWriter SIMPLE_NAME Ljava/util/regex/Pattern;
-
-# CHANGED in 1.21.11: accessible method net/minecraft/block/entity/BlockEntity writeNbt (Lnet/minecraft/nbt/NbtCompound;Lnet/minecraft/registry/RegistryWrapper$WrapperLookup;)V
-# CHANGED in 1.21.11: accessible method net/minecraft/block/entity/BlockEntity writeIdToNbt (Lnet/minecraft/nbt/NbtCompound;)V
-# REMOVED in 1.21.11: accessible class net/minecraft/block/entity/BlockEntity$Components
-# Added for 1.21.11:
-accessible method net/minecraft/block/entity/BlockEntity readData (Lnet/minecraft/storage/ReadView;)V
-
-accessible field net/minecraft/registry/entry/RegistryEntry$Reference owner Lnet/minecraft/registry/entry/RegistryEntryOwner;
-
-# REMOVED in 1.21.11: accessible class com/mojang/blaze3d/platform/GlStateManager$ScissorTestState
-# REMOVED in 1.21.11: accessible class com/mojang/blaze3d/platform/GlStateManager$CapabilityTracker
-# REMOVED in 1.21.11: accessible field com/mojang/blaze3d/platform/GlStateManager SCISSOR Lcom/mojang/blaze3d/platform/GlStateManager$ScissorTestState;
-# REMOVED in 1.21.11: accessible field com/mojang/blaze3d/platform/GlStateManager$CapabilityTracker state Z
-
-# REMOVED in 1.21.11: accessible field net/minecraft/client/gui/DrawContext vertexConsumers Lnet/minecraft/client/render/VertexConsumerProvider$Immediate;
-
-accessible field net/minecraft/client/MinecraftClient fontManager Lnet/minecraft/client/font/FontManager;
-accessible field net/minecraft/client/font/FontManager fontStorages Ljava/util/Map;
-
-accessible field net/minecraft/client/gui/screen/ingame/HandledScreen cancelNextRelease Z
-
-extendable method net/minecraft/client/gui/screen/ingame/HandledScreen tick ()V
-
-# Private in older versions
-accessible method net/minecraft/text/TextColor getHexCode ()Ljava/lang/String;
-# REMOVED in 1.21.11: accessible method net/minecraft/client/render/RenderLayer of (Ljava/lang/String;Lnet/minecraft/client/render/VertexFormat;Lnet/minecraft/client/render/VertexFormat$DrawMode;ILnet/minecraft/client/render/RenderLayer$MultiPhaseParameters;)Lnet/minecraft/client/render/RenderLayer$MultiPhase;
-# REMOVED in 1.21.11: accessible field net/minecraft/client/render/RenderPhase TRANSLUCENT_TRANSPARENCY Lnet/minecraft/client/render/RenderPhase$Transparency;
-# REMOVED in 1.21.11: accessible field net/minecraft/client/render/RenderPhase LEQUAL_DEPTH_TEST Lnet/minecraft/client/render/RenderPhase$DepthTest;
+accessible field net/minecraft/client/gui/GuiGraphicsExtractor mouseX I
+mutable field net/minecraft/client/gui/GuiGraphicsExtractor mouseX I
+accessible field net/minecraft/client/gui/GuiGraphicsExtractor mouseY I
+mutable field net/minecraft/client/gui/GuiGraphicsExtractor mouseY I
+accessible field net/minecraft/client/gui/components/Tooltip cachedTooltip Ljava/util/List;
+accessible field net/minecraft/commands/CommandBox dispatcher Lcom/mojang/brigadier/CommandDispatcher;
+accessible method net/minecraft/commands/CommandBox runWithParseContext (Ljava/lang/Runnable;Lnet/minecraft/commands/ParseContext;)V
+accessible field net/minecraft/client/gui/screens/Screen renderables Ljava/util/List;
+accessible method net/minecraft/client/gui/components/EditBox isEditable ()Z

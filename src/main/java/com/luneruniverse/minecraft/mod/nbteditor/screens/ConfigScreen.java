@@ -10,12 +10,9 @@ import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.luneruniverse.minecraft.mod.nbteditor.NBTEditor;
@@ -40,11 +37,11 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.configurable.ConfigValu
 import com.luneruniverse.minecraft.mod.nbteditor.screens.containers.ClientChestScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.widgets.CreativeTabWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.enchantment.Enchantment;
 
 public class ConfigScreen extends TickableSupportingScreen {
 	
@@ -54,7 +51,7 @@ public class ConfigScreen extends TickableSupportingScreen {
 		NOT_MAXED("nbteditor.config.enchant_level_max.not_max", (level, maxLevel) -> level < maxLevel),
 		ALWAYS("nbteditor.config.enchant_level_max.always", (level, maxLevel) -> true);
 		
-		private final Text label;
+		private final Component label;
 		private final BiFunction<Integer, Integer, Boolean> showMax;
 		
 		private EnchantLevelMax(String key, BiFunction<Integer, Integer, Boolean> showMax) {
@@ -75,9 +72,9 @@ public class ConfigScreen extends TickableSupportingScreen {
 		}
 		@Override
 		public MVTooltip getTooltip() {
-			List<Text> output = new ArrayList<>();
+			List<Component> output = new ArrayList<>();
 			for (int lvl = 1; lvl <= 3; lvl++)
-				output.add(getEnchantNameWithMax(MVEnchantments.FIRE_ASPECT, lvl, this));
+				output.add(getEnchantNameWithMax(MVEnchantments.getFireAspect(), lvl, this));
 			return new MVTooltip(output);
 		}
 	}
@@ -87,8 +84,8 @@ public class ConfigScreen extends TickableSupportingScreen {
 		PATCH("nbteditor.config.check_updates.patch", 2),
 		NONE("nbteditor.config.check_updates.none", -1);
 		
-		private final Text label;
-		private final Text desc;
+		private final Component label;
+		private final Component desc;
 		private final int level;
 		
 		private CheckUpdatesLevel(String key, int level) {
@@ -126,7 +123,7 @@ public class ConfigScreen extends TickableSupportingScreen {
 		MEGABYTE_COMPRESSED("nbteditor.config.item_size.megabyte_compressed", 1000000, true),
 		GIGABYTE_COMPRESSED("nbteditor.config.item_size.gigabyte_compressed", 1000000000, true);
 		
-		private final Text label;
+		private final Component label;
 		private final int magnitude;
 		private final boolean compressed;
 		
@@ -157,7 +154,7 @@ public class ConfigScreen extends TickableSupportingScreen {
 		TOP_CENTER("nbteditor.config.creative_tabs_pos.top_center"),
 		TOP_RIGHT("nbteditor.config.creative_tabs_pos.top_right");
 		
-		private final Text label;
+		private final Component label;
 		
 		private CreativeTabsPosition(String key) {
 			this.label = TextInst.translatable(key);
@@ -264,7 +261,7 @@ public class ConfigScreen extends TickableSupportingScreen {
 			scrollSpeed = settings.get("scrollSpeed").getAsDouble();
 			airEditable = settings.get("airEditable").getAsBoolean();
 			jsonText = settings.get("jsonText").getAsBoolean();
-			shortcuts = getStream(settings.get("shortcuts").getAsJsonArray())
+			shortcuts = settings.get("shortcuts").getAsJsonArray().asList().stream()
 					.map(cmd -> cmd.getAsString()).collect(Collectors.toList());
 			JsonPrimitive checkUpdatesLegacy = settings.get("checkUpdates").getAsJsonPrimitive();
 			checkUpdates = checkUpdatesLegacy.isBoolean() ?
@@ -276,7 +273,7 @@ public class ConfigScreen extends TickableSupportingScreen {
 			noSlotRestrictions = settings.get("noArmorRestriction").getAsBoolean();
 			hideFormatButtons = settings.get("hideFormatButtons").getAsBoolean();
 			specialNumbers = settings.get("specialNumbers").getAsBoolean();
-			aliases = getStream(settings.get("aliases").getAsJsonArray())
+			aliases = settings.get("aliases").getAsJsonArray().asList().stream()
 					.map(alias -> new Alias(alias.getAsJsonObject().get("original").getAsString(),
 							alias.getAsJsonObject().get("alias").getAsString())).collect(Collectors.toList());
 			itemSizeFormat = ItemSizeFormat.valueOf(settings.get("itemSize").getAsString());
@@ -333,11 +330,6 @@ public class ConfigScreen extends TickableSupportingScreen {
 			NBTEditor.LOGGER.error("Error while saving settings", e);
 		}
 	}
-	// jsonArray.asList().stream() doesn't exist in 1.17
-	private static Stream<JsonElement> getStream(JsonArray jsonArray) {
-		return StreamSupport.stream(jsonArray.spliterator(), false);
-	}
-	
 	public static EnchantLevelMax getEnchantLevelMax() {
 		return enchantLevelMax;
 	}
@@ -358,7 +350,7 @@ public class ConfigScreen extends TickableSupportingScreen {
 		return lockSlots || isLockSlotsRequired();
 	}
 	public static boolean isLockSlotsRequired() {
-		return MainUtil.client.interactionManager != null && !NBTEditorClient.SERVER_CONN.isEditingAllowed();
+		return MainUtil.client.gameMode != null && !NBTEditorClient.SERVER_CONN.isEditingAllowed();
 	}
 	public static boolean isChatLimitExtended() {
 		return chatLimitExtended;
@@ -435,7 +427,7 @@ public class ConfigScreen extends TickableSupportingScreen {
         }
         return output;
 	}
-	public static Text getEnchantNameWithMax(Enchantment enchant, int level, EnchantLevelMax display) {
+	public static Component getEnchantNameWithMax(Enchantment enchant, int level, EnchantLevelMax display) {
 		EditableText text = getEnchantName(enchant, level);
 		if (display.shouldShowMax(level, enchant.getMaxLevel())) {
 			text = text.append("/").append(
@@ -445,7 +437,7 @@ public class ConfigScreen extends TickableSupportingScreen {
 		}
 		return text.getInternalValue(); // Allows Enchantment Descriptions to detect the enchantments
 	}
-	public static Text getEnchantNameWithMax(Enchantment enchant, int level) {
+	public static Component getEnchantNameWithMax(Enchantment enchant, int level) {
 		return getEnchantNameWithMax(enchant, level, enchantLevelMax);
 	}
 	
@@ -559,10 +551,10 @@ public class ConfigScreen extends TickableSupportingScreen {
 		// ---------- FUNCTIONAL ----------
 		
 		functional.setConfigurable("aliases", new ConfigButton(100, TextInst.translatable("nbteditor.config.aliases"),
-				btn -> client.setScreen(new AliasesScreen(this)), new MVTooltip("nbteditor.config.aliases.desc")));
+				btn -> minecraft.gui.setScreen(new AliasesScreen(this)), new MVTooltip("nbteditor.config.aliases.desc")));
 		
 		functional.setConfigurable("shortcuts", new ConfigButton(100, TextInst.translatable("nbteditor.config.shortcuts"),
-				btn -> client.setScreen(new ShortcutsScreen(this)), new MVTooltip("nbteditor.config.shortcuts.desc")));
+				btn -> minecraft.gui.setScreen(new ShortcutsScreen(this)), new MVTooltip("nbteditor.config.shortcuts.desc")));
 		
 		functional.setConfigurable("recreateBlocksAndEntities", new ConfigItem<>(TextInst.translatable("nbteditor.config.recreate_blocks_and_entities"),
 				new ConfigValueBoolean(recreateBlocksAndEntities, false, 100, TextInst.translatable("nbteditor.config.recreate_blocks_and_entities.enabled"), TextInst.translatable("nbteditor.config.recreate_blocks_and_entities.disabled"))
@@ -605,21 +597,21 @@ public class ConfigScreen extends TickableSupportingScreen {
 	
 	@Override
 	protected void init() {
-		ConfigPanel newPanel = addDrawableChild(new ConfigPanel(16, 16, width - 32, height - 32, config));
+		ConfigPanel newPanel = addRenderableWidget(new ConfigPanel(16, 16, width - 32, height - 32, config));
 		if (panel != null)
 			newPanel.setScroll(panel.getScroll());
 		panel = newPanel;
 		
-		this.addDrawableChild(MVMisc.newButton(this.width - 134, this.height - 36, 100, 20, ScreenTexts.DONE, btn -> close()));
+		this.addRenderableWidget(MVMisc.newButton(this.width - 134, this.height - 36, 100, 20, ScreenTexts.DONE, btn -> onClose()));
 	}
 	
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		super.renderBackground(matrices);
 		super.render(matrices, mouseX, mouseY, delta);
 	}
 	
-	public void close() {
-		client.setScreen(this.parent);
+	public void onClose() {
+		minecraft.gui.setScreen(this.parent);
 	}
 	
 	@Override

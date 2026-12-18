@@ -12,34 +12,33 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-import org.lwjgl.glfw.GLFW;
-
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawable;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVElement;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVTooltip;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.OverlaySupportingScreen;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.Tickable;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
 import com.luneruniverse.minecraft.mod.nbteditor.util.TextUtil;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.suggestion.Suggestions;
 
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.Selectable;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.narration.NarratableEntry;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarrationTrigger;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 
-public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable, Selectable {
+public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable, NarratableEntry {
 	
 	private class FindAndReplaceWidget extends TranslatedGroupWidget {
 		private static String findValue = "";
@@ -48,13 +47,13 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 		
 		private final NamedTextFieldWidget find;
 		private final NamedTextFieldWidget replace;
-		private final ButtonWidget regexBtn;
+		private final Button regexBtn;
 		private boolean dragging;
 		private Matcher lastRegexMatch;
 		
 		public FindAndReplaceWidget() {
-			super(MainUtil.client.getWindow().getScaledWidth() / 2 - 100,
-					MainUtil.client.getWindow().getScaledHeight() / 2 - 30, 200);
+			super(MainUtil.client.getWindow().getGuiScaledWidth() / 2 - 100,
+					MainUtil.client.getWindow().getGuiScaledHeight() / 2 - 30, 200);
 			find = addWidget(new NamedTextFieldWidget(0, 0, 176, 16)
 					.name(TextInst.translatable("nbteditor.multi_line_text.find")));
 			replace = addWidget(new NamedTextFieldWidget(0, 20, 200, 16)
@@ -94,13 +93,13 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 			if (selStart != selEnd)
 				findValue = getSelectedText();
 			find.setMaxLength(Integer.MAX_VALUE);
-			find.setText(findValue);
-			find.setChangedListener(str -> findValue = str);
+			find.setValue(findValue);
+			find.setResponder(str -> findValue = str);
 			setFocused(find);
 			
 			replace.setMaxLength(Integer.MAX_VALUE);
-			replace.setText(replaceValue);
-			replace.setChangedListener(str -> replaceValue = str);
+			replace.setValue(replaceValue);
+			replace.setResponder(str -> replaceValue = str);
 		}
 		
 		private boolean goToNext(boolean backward, boolean wrap) {
@@ -170,12 +169,12 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 		}
 		
 		@Override
-		public void renderPre(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+		public void renderPre(PoseStack matrices, int mouseX, int mouseY, float delta) {
 			MVDrawableHelper.fill(matrices, -16, -16, 216, 76, 0xC8101010);
 		}
 		
 		@Override
-		protected boolean mouseClickedPre(Click click, boolean handled) {
+		protected boolean mouseClickedPre(MouseButtonEvent click, boolean handled) {
 			double mouseX = click.x();
 			double mouseY = click.y();
 			if (isMouseOver(mouseX, mouseY) && !(mouseX >= 0 && mouseX <= 200 && mouseY >= 0 && mouseY <= 60))
@@ -183,36 +182,36 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 			return false;
 		}
 		@Override
-		protected boolean mouseReleasedPre(Click click) {
+		protected boolean mouseReleasedPre(MouseButtonEvent click) {
 			dragging = false;
 			return false;
 		}
 		@Override
-		protected boolean mouseDraggedPre(Click click, double deltaX, double deltaY) {
+		protected boolean mouseDraggedPre(MouseButtonEvent click, double deltaX, double deltaY) {
 			if (dragging)
 				addTranslation(deltaX, deltaY, 0);
 			return false;
 		}
 		
 		@Override
-		public boolean keyPressed(KeyInput input) {
+		public boolean keyPressed(KeyEvent input) {
 			int keyCode = input.key();
-			if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+			if (keyCode == InputConstants.KEY_ESCAPE) {
 				OverlaySupportingScreen.setOverlayStatic(null);
 				return true;
 			}
-			if (keyCode == GLFW.GLFW_KEY_ENTER) {
+			if (keyCode == InputConstants.KEY_RETURN) {
 				goToNext(MVMisc.hasShiftDown(), true);
 				return true;
 			}
-			if (keyCode == GLFW.GLFW_KEY_TAB) {
+			if (keyCode == InputConstants.KEY_TAB) {
 				if (getFocused() == find)
 					setFocused(replace);
 				else
 					setFocused(find);
 				return true;
 			}
-			if (keyCode == GLFW.GLFW_KEY_R && MVMisc.hasControlDown() && !MVMisc.hasShiftDown() && !MVMisc.hasAltDown()) {
+			if (keyCode == InputConstants.KEY_R && MVMisc.hasControlDown() && !MVMisc.hasShiftDown() && !MVMisc.hasAltDown()) {
 				regex = !regex;
 				regexBtn.setMessage(TextInst.translatable("nbteditor.multi_line_text.regex." + (regex ? "on" : "off")));
 				return true;
@@ -227,10 +226,10 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 		}
 	}
 	
-	private static final TextRenderer textRenderer = MainUtil.client.textRenderer;
+	private static final Font textRenderer = MainUtil.client.font;
 	
 	public static MultiLineTextFieldWidget create(MultiLineTextFieldWidget prev, int x, int y, int width, int height,
-			String text, Function<String, Text> formatter, boolean newLines, Consumer<String> onChange) {
+			String text, Function<String, Component> formatter, boolean newLines, Consumer<String> onChange) {
 		if (prev == null)
 			return new MultiLineTextFieldWidget(x, y, width, height, text, formatter, newLines, onChange);
 		if (prev.newLines != newLines)
@@ -259,7 +258,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 	private int width;
 	private int height;
 	private String text;
-	private Function<String, Text> formatter;
+	private Function<String, Component> formatter;
 	private final boolean newLines;
 	private Consumer<String> onChange;
 	protected int maxLines;
@@ -268,8 +267,8 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 	private int selColor;
 	private boolean shadow;
 	
-	private final List<Text> lines;
-	private final List<Text> renderedLines;
+	private final List<Component> lines;
+	private final List<Component> renderedLines;
 	private final List<Map.Entry<String, Integer>> undo;
 	private int undoPos;
 	private int cursor;
@@ -284,7 +283,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 	private SuggestingTextFieldWidget suggestor;
 	
 	protected MultiLineTextFieldWidget(int x, int y, int width, int height, String text,
-			Function<String, Text> formatter, boolean newLines, Consumer<String> onChange) {
+			Function<String, Component> formatter, boolean newLines, Consumer<String> onChange) {
 		text = MVMisc.stripInvalidChars(text, newLines);
 		
 		this.x = x;
@@ -321,7 +320,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 		this(x, y, width, height, text, null, newLines, onChange);
 	}
 	
-	public MultiLineTextFieldWidget setFormatter(Function<String, Text> formatter) {
+	public MultiLineTextFieldWidget setFormatter(Function<String, Component> formatter) {
 		this.formatter = formatter;
 		generateLines();
 		return this;
@@ -368,7 +367,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 				@Override
 				public Point getSpecialDropdownPos() {
 					Point output = getXYPos(cursor);
-					output.y += textRenderer.fontHeight * 1.5 + scroll;
+					output.y += textRenderer.lineHeight * 1.5 + scroll;
 					return output;
 				}
 			};
@@ -377,11 +376,20 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 		suggestor.suggest(suggestions);
 		return this;
 	}
+	@Override
+	public void setMultiFocused(boolean focused) {
+		boolean prevFocused = isMultiFocused();
+		MVElement.super.setMultiFocused(focused);
+		// Characters are only received while Minecraft knows that a text field is focused
+		if (focused != prevFocused)
+			MainUtil.client.onTextInputFocusChange(this, focused);
+	}
+	
 	private void syncToSuggestor() {
-		if (!suggestor.text.equals(text))
-			suggestor.setText(text);
+		if (!suggestor.value.equals(text))
+			suggestor.setValue(text);
 		
-		if (suggestor.getCursor() != cursor)
+		if (suggestor.getCursorPosition() != cursor)
 			MVMisc.setCursor(suggestor, cursor);
 		
 		boolean focus = isMultiFocused();
@@ -389,11 +397,11 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 			suggestor.setMultiFocused(focus);
 	}
 	private void syncFromSuggestor() {
-		if (!suggestor.text.equals(text))
-			setText(suggestor.text);
+		if (!suggestor.value.equals(text))
+			setText(suggestor.value);
 		
-		if (suggestor.getCursor() != cursor)
-			setCursor(suggestor.getCursor());
+		if (suggestor.getCursorPosition() != cursor)
+			setCursor(suggestor.getCursorPosition());
 	}
 	
 	public int getX() {
@@ -425,36 +433,33 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 	}
 	
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		MVDrawableHelper.fill(matrices, x, y, x + width, y + height, bgColor);
 		
 		MVDrawableHelper.enableScissor(matrices, x, y, width, height);
 		
-		matrices.push();
+		matrices.pushPose();
 		matrices.translate(0.0, scroll, 0.0);
 		
 		renderHighlightsBelow(matrices, mouseX, mouseY, delta);
 		
 		int yOffset = y;
-		for (Text line : renderedLines) {
-			MVDrawableHelper.drawText(matrices, textRenderer, line, x + textRenderer.fontHeight, yOffset + textRenderer.fontHeight, -1, shadow);
-			yOffset += textRenderer.fontHeight * 1.5;
+		for (Component line : renderedLines) {
+			MVDrawableHelper.drawText(matrices, textRenderer, line, x + textRenderer.lineHeight, yOffset + textRenderer.lineHeight, -1, shadow);
+			yOffset += textRenderer.lineHeight * 1.5;
 		}
 		
-		Version.newSwitch()
-				.range("1.20.0", null, () -> matrices.translate(0.0, 0.0, 1.0))
-				.range(null, "1.19.4", () -> {})
-				.run();
+		matrices.translate(0.0, 0.0, 1.0);
 		
 		renderHighlightsAbove(matrices, mouseX, mouseY, delta);
 		renderHighlight(matrices, getSelStart(), getSelEnd(), selColor);
 		
 		if (isMultiFocused() && cursorBlinkTracker / 6 % 2 == 0) {
 			Point cursor = getXYPos(this.cursor);
-			MVDrawableHelper.fill(matrices, cursor.x, cursor.y, cursor.x + 1, cursor.y + textRenderer.fontHeight, cursorColor);
+			MVDrawableHelper.fill(matrices, cursor.x, cursor.y, cursor.x + 1, cursor.y + textRenderer.lineHeight, cursorColor);
 		}
 		
-		matrices.pop();
+		matrices.popPose();
 		
 		scrollBar.render(matrices, mouseX, mouseY, delta);
 		
@@ -465,22 +470,22 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 		
 		MVDrawableHelper.disableScissor(matrices);
 	}
-	protected void renderHighlightsBelow(MatrixStack matrices, int mouseX, int mouseY, float delta) {}
-	protected void renderHighlightsAbove(MatrixStack matrices, int mouseX, int mouseY, float delta) {}
-	protected void renderHighlight(MatrixStack matrices, int start, int end, int color) {
+	protected void renderHighlightsBelow(PoseStack matrices, int mouseX, int mouseY, float delta) {}
+	protected void renderHighlightsAbove(PoseStack matrices, int mouseX, int mouseY, float delta) {}
+	protected void renderHighlight(PoseStack matrices, int start, int end, int color) {
 		Point startPos = getXYPos(start);
 		Point endPos = getXYPos(end);
 		if (startPos.y == endPos.y)
-			MVDrawableHelper.fill(matrices, startPos.x, startPos.y, endPos.x, endPos.y + textRenderer.fontHeight, color);
+			MVDrawableHelper.fill(matrices, startPos.x, startPos.y, endPos.x, endPos.y + textRenderer.lineHeight, color);
 		else {
 			int line = 0;
 			int lineY;
-			while ((lineY = startPos.y + line * (int) (textRenderer.fontHeight * 1.5)) < endPos.y) {
-				Point lineStart = line == 0 ? startPos : new Point(x + textRenderer.fontHeight, lineY);
-				MVDrawableHelper.fill(matrices, lineStart.x, lineStart.y, x + width - textRenderer.fontHeight, lineStart.y + textRenderer.fontHeight, color);
+			while ((lineY = startPos.y + line * (int) (textRenderer.lineHeight * 1.5)) < endPos.y) {
+				Point lineStart = line == 0 ? startPos : new Point(x + textRenderer.lineHeight, lineY);
+				MVDrawableHelper.fill(matrices, lineStart.x, lineStart.y, x + width - textRenderer.lineHeight, lineStart.y + textRenderer.lineHeight, color);
 				line++;
 			}
-			MVDrawableHelper.fill(matrices, x + textRenderer.fontHeight, lineY, endPos.x, endPos.y + textRenderer.fontHeight, color);
+			MVDrawableHelper.fill(matrices, x + textRenderer.lineHeight, lineY, endPos.x, endPos.y + textRenderer.lineHeight, color);
 		}
 	}
 	
@@ -494,7 +499,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 		renderedLines.clear();
 		
 		String text = this.text;
-		Text formattedText = (formatter == null ? TextInst.of(text) : formatter.apply(text));
+		Component formattedText = (formatter == null ? TextInst.of(text) : formatter.apply(text));
 		boolean endsWithNewLine = false;
 		while (!text.isEmpty()) {
 			if (text.charAt(0) == '\n') {
@@ -506,7 +511,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 				continue;
 			}
 			int charPos = 1;
-			while (textRenderer.getWidth(TextUtil.substring(formattedText, 0, charPos)) < width - textRenderer.fontHeight * 2) {
+			while (textRenderer.width(TextUtil.substring(formattedText, 0, charPos)) < width - textRenderer.lineHeight * 2) {
 				charPos++;
 				if (text.length() < charPos || text.charAt(charPos - 1) == '\n')
 					break;
@@ -519,14 +524,14 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 			formattedText = TextUtil.substring(formattedText, extraPos);
 		}
 		if (endsWithNewLine) {
-			Text emptyLine = TextInst.of("");
+			Component emptyLine = TextInst.of("");
 			lines.add(emptyLine);
 			renderedLines.add(emptyLine);
 		}
 	}
 	
 	@Override
-	public boolean mouseClicked(Click click, boolean handled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
 		double mouseX = click.x();
 		double mouseY = click.y();
 		int button = click.button();
@@ -549,7 +554,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 	}
 	
 	@Override
-	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+	public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
 		double mouseX = click.x();
 		double mouseY = click.y();
 		int button = click.button();
@@ -580,14 +585,14 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 		if (lines.isEmpty())
 			return 0;
 		
-		int line = (mouseY - y - textRenderer.fontHeight) / (int) (textRenderer.fontHeight * 1.5);
+		int line = (mouseY - y - textRenderer.lineHeight) / (int) (textRenderer.lineHeight * 1.5);
 		if (line >= lines.size())
 			line = lines.size() - 1;
 		
-		Text lineValue = renderedLines.get(line);
+		Component lineValue = renderedLines.get(line);
 		int lineLen = lineValue.getString().length();
 		int charPos = 0;
-		while (textRenderer.getWidth(TextUtil.substring(lineValue, 0, charPos)) < mouseX - x - textRenderer.fontHeight) {
+		while (textRenderer.width(TextUtil.substring(lineValue, 0, charPos)) < mouseX - x - textRenderer.lineHeight) {
 			charPos++;
 			if (charPos > lineLen)
 				break;
@@ -607,24 +612,24 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 		int lineX = 0;
 		int lineY = 0;
 		if (charPos >= text.length()) {
-			lineX = lines.isEmpty() ? 0 : textRenderer.getWidth(lines.get(lines.size() - 1));
+			lineX = lines.isEmpty() ? 0 : textRenderer.width(lines.get(lines.size() - 1));
 			lineY = lines.isEmpty() ? 0 : lines.size() - 1;
 		} else {
 			int i = 0;
-			for (Text line : lines) {
+			for (Component line : lines) {
 				int lineLen = line.getString().length();
 				if (lineLen <= charPos) {
 					lineY++;
 					charPos -= lineLen;
 				} else {
-					lineX = textRenderer.getWidth(TextUtil.substring(lines.get(i), 0, charPos));
+					lineX = textRenderer.width(TextUtil.substring(lines.get(i), 0, charPos));
 					break;
 				}
 				i++;
 			}
 		}
 		
-		return new Point(lineX + textRenderer.fontHeight + x, lineY * (int) (textRenderer.fontHeight * 1.5) + textRenderer.fontHeight + y);
+		return new Point(lineX + textRenderer.lineHeight + x, lineY * (int) (textRenderer.lineHeight * 1.5) + textRenderer.lineHeight + y);
 	}
 	
 	@Override
@@ -640,8 +645,8 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 		return scrollBar.mouseScrolled(mouseX, mouseY, xAmount, yAmount);
 	}
 	private int getMaxScroll() {
-		return -Math.max(0, lines.size() * (int) (textRenderer.fontHeight * 1.5) +
-				textRenderer.fontHeight + (overscroll ? height / 3 : 0) - height);
+		return -Math.max(0, lines.size() * (int) (textRenderer.lineHeight * 1.5) +
+				textRenderer.lineHeight + (overscroll ? height / 3 : 0) - height);
 	}
 	
 	@Override
@@ -693,7 +698,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 			setCursor(0, true);
 			cursorX = -1;
 		} else
-			setCursor(getCharPos(cursorX, pos.y - (int) (textRenderer.fontHeight * 1.5)), true);
+			setCursor(getCharPos(cursorX, pos.y - (int) (textRenderer.lineHeight * 1.5)), true);
 	}
 	private void moveCursorDown() {
 		Point pos = getXYPos(cursor);
@@ -703,22 +708,20 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 			setCursor(text.length(), true);
 			cursorX = -1;
 		} else
-			setCursor(getCharPos(cursorX, pos.y + (int) (textRenderer.fontHeight * 1.5)), true);
+			setCursor(getCharPos(cursorX, pos.y + (int) (textRenderer.lineHeight * 1.5)), true);
 	}
 	
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		int keyCode = input.key();
-		int scanCode = input.scancode();
-		int modifiers = input.modifiers();
-		if (suggestor != null && (keyCode != GLFW.GLFW_KEY_UP && keyCode != GLFW.GLFW_KEY_DOWN || MVMisc.hasAltDown())) {
+		if (suggestor != null && (keyCode != InputConstants.KEY_UP && keyCode != InputConstants.KEY_DOWN || MVMisc.hasAltDown())) {
 			syncToSuggestor();
 			if (suggestor.keyPressed(input)) {
 				syncFromSuggestor();
 				return true;
 			}
 		}
-		if (MVMisc.isSelectAll(keyCode)) {
+		if (input.isSelectAll()) {
 			onCursorMove(text.length(), 0, text.length());
 			selStart = 0;
 			selEnd = text.length();
@@ -726,17 +729,17 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 			cursorX = -1;
 			return true;
 		}
-		if (MVMisc.isCopy(keyCode)) {
-			MainUtil.client.keyboard.setClipboard(onCopy(getSelectedText(), getSelStart(), getSelEnd() - getSelStart()));
+		if (input.isCopy()) {
+			MainUtil.client.keyboardHandler.setClipboard(onCopy(getSelectedText(), getSelStart(), getSelEnd() - getSelStart()));
 			return true;
 		}
-		if (MVMisc.isPaste(keyCode)) {
-			this.write(pasteFilter(onPaste(MainUtil.client.keyboard.getClipboard(), getSelStart(), getSelEnd() - getSelStart())));
+		if (input.isPaste()) {
+			this.write(pasteFilter(onPaste(MainUtil.client.keyboardHandler.getClipboard(), getSelStart(), getSelEnd() - getSelStart())));
 			cursorX = -1;
 			return true;
 		}
-		if (MVMisc.isCut(keyCode)) {
-			MainUtil.client.keyboard.setClipboard(onCopy(getSelectedText(), getSelStart(), getSelEnd() - getSelStart()));
+		if (input.isCut()) {
+			MainUtil.client.keyboardHandler.setClipboard(onCopy(getSelectedText(), getSelStart(), getSelEnd() - getSelStart()));
 			this.write("");
 			cursorX = -1;
 			return true;
@@ -768,7 +771,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 			return true;
 		}
 		switch (keyCode) {
-			case GLFW.GLFW_KEY_LEFT: {
+			case InputConstants.KEY_LEFT: {
 				if (MVMisc.hasControlDown()) {
 					this.setCursor(this.getWordSkipPosition(true, false), true);
 				} else {
@@ -777,7 +780,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 				cursorX = -1;
 				return true;
 			}
-			case GLFW.GLFW_KEY_RIGHT: {
+			case InputConstants.KEY_RIGHT: {
 				if (MVMisc.hasControlDown()) {
 					this.setCursor(this.getWordSkipPosition(false, false), true);
 				} else {
@@ -786,41 +789,41 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 				cursorX = -1;
 				return true;
 			}
-			case GLFW.GLFW_KEY_UP: {
+			case InputConstants.KEY_UP: {
 				if (MVMisc.hasControlDown())
 					setCursor(0, true);
 				else
 					moveCursorUp();
 				return true;
 			}
-			case GLFW.GLFW_KEY_DOWN: {
+			case InputConstants.KEY_DOWN: {
 				if (MVMisc.hasControlDown())
 					setCursor(text.length(), true);
 				else
 					moveCursorDown();
 				return true;
 			}
-			case GLFW.GLFW_KEY_BACKSPACE: {
+			case InputConstants.KEY_BACKSPACE: {
 				this.erase(true);
 				cursorX = -1;
 				return true;
 			}
-			case GLFW.GLFW_KEY_DELETE: {
+			case InputConstants.KEY_DELETE: {
 				this.erase(false);
 				cursorX = -1;
 				return true;
 			}
-			case GLFW.GLFW_KEY_HOME: {
+			case InputConstants.KEY_HOME: {
 				setCursor(0, true);
 				cursorX = -1;
 				return true;
 			}
-			case GLFW.GLFW_KEY_END: {
+			case InputConstants.KEY_END: {
 				setCursor(text.length(), true);
 				cursorX = -1;
 				return true;
 			}
-			case GLFW.GLFW_KEY_ENTER: {
+			case InputConstants.KEY_RETURN: {
 				if (newLines && getNumNewLines(text) + 1 < maxLines) {
 					write("\n");
 					cursorX = -1;
@@ -853,13 +856,13 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 	}
 	
 	public static boolean isUndo(int code) {
-		return code == GLFW.GLFW_KEY_Z && MVMisc.hasControlDown() && !MVMisc.hasShiftDown() && !MVMisc.hasAltDown();
+		return code == InputConstants.KEY_Z && MVMisc.hasControlDown() && !MVMisc.hasShiftDown() && !MVMisc.hasAltDown();
 	}
 	public static boolean isRedo(int code) {
-		return code == GLFW.GLFW_KEY_Y && MVMisc.hasControlDown() && !MVMisc.hasShiftDown() && !MVMisc.hasAltDown();
+		return code == InputConstants.KEY_Y && MVMisc.hasControlDown() && !MVMisc.hasShiftDown() && !MVMisc.hasAltDown();
 	}
 	public static boolean isFind(int code) {
-		return code == GLFW.GLFW_KEY_F && MVMisc.hasControlDown() && !MVMisc.hasShiftDown() && !MVMisc.hasAltDown();
+		return code == InputConstants.KEY_F && MVMisc.hasControlDown() && !MVMisc.hasShiftDown() && !MVMisc.hasAltDown();
 	}
 	
 	// passOneSpace requires that one section of whitespace is passed, either at the end or beginning of the search
@@ -898,7 +901,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 	}
 	
 	private int getCursorPosWithOffset(int offset) {
-		return Util.moveCursor(this.text, MVMisc.hasShiftDown() ? cursor : (offset > 0 ? getSelEnd() : getSelStart()), offset);
+		return Util.offsetByCodepoints(this.text, MVMisc.hasShiftDown() ? cursor : (offset > 0 ? getSelEnd() : getSelStart()), offset);
 	}
 	
 	private void erase(boolean backwards) {
@@ -946,7 +949,7 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 	}
 	
 	@Override
-	public boolean charTyped(CharInput input) {
+	public boolean charTyped(CharacterEvent input) {
 		char chr = (char) input.codepoint();
 		if (MVMisc.isValidChar(chr)) {
 			this.write(Character.toString(chr));
@@ -979,12 +982,12 @@ public class MultiLineTextFieldWidget implements MVDrawable, MVElement, Tickable
 	
 	
 	@Override
-	public SelectionType getType() {
-		return SelectionType.NONE;
+	public NarrationPriority narrationPriority(NarrationTrigger trigger) {
+		return NarrationPriority.NONE;
 	}
 	
 	@Override
-	public void appendNarrations(NarrationMessageBuilder var1) {
+	public void updateNarration(NarrationElementOutput var1) {
 		
 	}
 	

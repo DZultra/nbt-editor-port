@@ -2,17 +2,14 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.mixin",
-  "compatibilityLevel": "JAVA_21",
-  "refmap": "nbteditor-refmap.json",
-  "mixins": [
-  ],
+  "compatibilityLevel": "JAVA_25",
   "client": [
-    "CommandManagerMixin",
+    "CommandsMixin",
     "HelpCommandAccessor",
-    "client.ClientCommandSourceMixin",
-    "client.ClientPlayerEntityMixin",
     "client.ChatScreenMixin",
-    "client.ClientPlayNetworkHandlerMixin"
+    "client.ClientCommonPacketListenerImplMixin",
+    "client.ClientPacketListenerMixin",
+    "client.ClientSuggestionContextMixin"
   ],
   "injectors": {
     "defaultRequire": 1

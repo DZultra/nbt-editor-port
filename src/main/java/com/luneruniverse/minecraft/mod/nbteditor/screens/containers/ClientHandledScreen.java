@@ -2,8 +2,6 @@ package com.luneruniverse.minecraft.mod.nbteditor.screens.containers;
 
 import java.util.function.Function;
 
-import org.lwjgl.glfw.GLFW;
-
 import com.luneruniverse.minecraft.mod.nbteditor.NBTEditorClient;
 import com.luneruniverse.minecraft.mod.nbteditor.commands.get.GetLostItemCommand;
 import com.luneruniverse.minecraft.mod.nbteditor.containers.ContainerIO;
@@ -13,7 +11,6 @@ import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.OldEventBehavior;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.itemreferences.InventoryItemReference;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.itemreferences.ItemReference;
 import com.luneruniverse.minecraft.mod.nbteditor.screens.ConfigScreen;
@@ -22,68 +19,68 @@ import com.luneruniverse.minecraft.mod.nbteditor.screens.factories.LocalFactoryS
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.ItemTagReferences;
 import com.luneruniverse.minecraft.mod.nbteditor.tagreferences.specific.data.Enchants;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.GenericContainerScreen;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.screen.GenericContainerScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
-public class ClientHandledScreen extends GenericContainerScreen implements OldEventBehavior, IgnoreCloseScreenPacket {
+public class ClientHandledScreen extends AbstractContainerScreen<ChestMenu> implements OldEventBehavior, IgnoreCloseScreenPacket {
 	
 	private static final Identifier TEXTURE = IdentifierInst.of("textures/gui/container/generic_54.png");
 	
 	public static boolean handleKeybind(int keyCode, Slot hoveredSlot, Runnable parent, Function<Slot, ItemReference> containerRef) {
 		if (hoveredSlot != null &&
-				(ConfigScreen.isAirEditable() || hoveredSlot.getStack() != null && !hoveredSlot.getStack().isEmpty())) {
+				(ConfigScreen.isAirEditable() || hoveredSlot.getItem() != null && !hoveredSlot.getItem().isEmpty())) {
 			ItemReference ref;
-			if (hoveredSlot.inventory == MainUtil.client.player.getInventory()) {
-				ref = new InventoryItemReference(hoveredSlot.getIndex());
+			if (hoveredSlot.container == MainUtil.client.player.getInventory()) {
+				ref = new InventoryItemReference(hoveredSlot.getContainerSlot());
 				if (parent != null)
 					((InventoryItemReference) ref).setParent(parent);
 			} else
 				ref = containerRef.apply(hoveredSlot);
-			return handleKeybind(keyCode, hoveredSlot.getStack(), ref);
+			return handleKeybind(keyCode, hoveredSlot.getItem(), ref);
 		}
 		return false;
 	}
 	public static boolean handleKeybind(int keyCode, ItemStack item, ItemReference ref) {
-		if (keyCode == GLFW.GLFW_KEY_DELETE) {
+		if (keyCode == InputConstants.KEY_DELETE) {
 			if (item == null || item.isEmpty())
 				return false;
 			GetLostItemCommand.addToHistory(item);
 			ref.saveItem(ItemStack.EMPTY);
 			return true;
 		}
-		if (keyCode != GLFW.GLFW_KEY_SPACE)
+		if (keyCode != InputConstants.KEY_SPACE)
 			return false;
 		
 		boolean notAir = item != null && !item.isEmpty();
-		// 1.21.11: Screen.hasControlDown()/hasShiftDown() removed
 		if (MVMisc.hasControlDown()) {
 			if (notAir && ContainerIO.isContainer(item))
 				ContainerScreen.show(ref);
 		} else if (MVMisc.hasShiftDown()) {
 			if (notAir)
-				MainUtil.client.setScreen(new LocalFactoryScreen<>(ref));
+				MainUtil.client.gui.setScreen(new LocalFactoryScreen<>(ref));
 		} else
-			MainUtil.client.setScreen(new NBTEditorScreen<>(ref));
+			MainUtil.client.gui.setScreen(new NBTEditorScreen<>(ref));
 		
 		return true;
 	}
 	
 	private ServerInventoryManager serverInv;
 	
-	protected ClientHandledScreen(GenericContainerScreenHandler handler, Text title) {
-		super(handler, MainUtil.client.player.getInventory(), title);
-		handler.disableSyncing();
+	protected ClientHandledScreen(ChestMenu handler, Component title) {
+		super(handler, MainUtil.client.player.getInventory(), title, 176, 114 + handler.getRowCount() * 18);
+		handler.suppressRemoteUpdates();
 	}
 	
 	public ServerInventoryManager getServerInventoryManager() {
@@ -96,82 +93,54 @@ public class ClientHandledScreen extends GenericContainerScreen implements OldEv
 		serverInv = new ServerInventoryManager();
 	}
 	
-	protected void drawBackground(MatrixStack matrices, float delta, int mouseX, int mouseY) {
-		MVDrawableHelper.drawTexture(matrices, TEXTURE, x, y, 0, 0, backgroundWidth, handler.getRows() * 18 + 17);
-		MVDrawableHelper.drawTexture(matrices, TEXTURE, x, y + handler.getRows() * 18 + 17, 0, 126, backgroundWidth, 96);
+	protected void drawBackground(PoseStack matrices) {
+		MVDrawableHelper.drawTexture(matrices, TEXTURE, leftPos, topPos, 0, 0, imageWidth, menu.getRowCount() * 18 + 17);
+		MVDrawableHelper.drawTexture(matrices, TEXTURE, leftPos, topPos + menu.getRowCount() * 18 + 17, 0, 126, imageWidth, 96);
 		
 		if (showLogo())
 			MainUtil.renderLogo(matrices);
 	}
 	@Override
-	protected final void drawBackground(DrawContext context, float delta, int mouseX, int mouseY) {
-		drawBackground(MVDrawableHelper.getMatrices(context), delta, mouseX, mouseY);
-	}
-	protected final void method_2389(MatrixStack matrices, float delta, int mouseX, int mouseY) {
-		drawBackground(matrices, delta, mouseX, mouseY);
+	public final void extractBackground(GuiGraphicsExtractor context) {
+		super.extractBackground(context);
+		drawBackground(MVDrawableHelper.getMatrices(context));
 	}
 	protected boolean showLogo() {
 		return true;
 	}
 	
-	protected void drawForeground(MatrixStack matrices, int mouseX, int mouseY) {
-		getLockedSlotsInfo().renderLockedHighlights(matrices, handler, true, false, true);
-
-		MVDrawableHelper.drawTextWithoutShadow(matrices, textRenderer, getRenderedTitle(), titleX, titleY, 4210752);
-		MVDrawableHelper.drawTextWithoutShadow(matrices, textRenderer, playerInventoryTitle, playerInventoryTitleX, playerInventoryTitleY, 4210752);
-	}
 	@Override
-	protected void drawForeground(DrawContext context, int mouseX, int mouseY) {
-		Version.newSwitch()
-				.range("1.21.11", null, () -> {
-					getLockedSlotsInfo().renderLockedHighlights(context, handler, true, false, true);
-
-					int titleColor = 4210752 | 0xFF000000;
-					int maxTitleWidth = backgroundWidth - titleX - 8;
-					Text renderedTitle = getRenderedTitle();
-					if (textRenderer.getWidth(renderedTitle) > maxTitleWidth) {
-						String titleStr = renderedTitle.getString();
-						String trimmed = textRenderer.trimToWidth(titleStr, maxTitleWidth - textRenderer.getWidth("..."));
-						renderedTitle = TextInst.literal(trimmed + "...");
-					}
-					context.drawText(textRenderer, renderedTitle, titleX, titleY, titleColor, false);
-					context.drawText(textRenderer, playerInventoryTitle, playerInventoryTitleX, playerInventoryTitleY, titleColor, false);
-				})
-				.range(null, "1.21.10", () -> drawForeground(MVDrawableHelper.getMatrices(context), mouseX, mouseY))
-				.run();
+	protected void extractLabels(GuiGraphicsExtractor context) {
+		getLockedSlotsInfo().renderLockedHighlights(MVDrawableHelper.getMatrices(context), menu, true, false, true);
+		
+		int titleColor = 4210752 | 0xFF000000;
+		int maxTitleWidth = imageWidth - titleLabelX - 8;
+		Component renderedTitle = getRenderedTitle();
+		if (font.width(renderedTitle) > maxTitleWidth) {
+			String trimmed = font.plainSubstrByWidth(renderedTitle.getString(), maxTitleWidth - font.width("..."));
+			renderedTitle = TextInst.literal(trimmed + "...");
+		}
+		context.text(font, renderedTitle, titleLabelX, titleLabelY, titleColor, false);
+		context.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, titleColor, false);
 	}
-	public final void method_2388(MatrixStack matrices, int mouseX, int mouseY) {
-		drawForeground(matrices, mouseX, mouseY);
-	}
-	protected Text getRenderedTitle() {
+	protected Component getRenderedTitle() {
 		return title;
 	}
 	
-	public void setInitialFocus(Element element) {
+	public void setInitialFocus(GuiEventListener element) {
 		MVMisc.setInitialFocus(this, element, super::setInitialFocus);
 	}
 	@Override
 	protected void setInitialFocus() {}
 	
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 	
 	@Override
-	public final void tick() {
-		super.tick();
-		Version.newSwitch()
-				.range("1.17.1", null, () -> {})
-				.range(null, "1.17", () -> {
-					if (client.player.isAlive() && !client.player.isRemoved())
-						handledScreenTick();
-				})
-				.run();
-	}
-	@Override
-	protected void handledScreenTick() {}
+	protected void containerTick() {}
 	
-	public void close() {
+	public void onClose() {
 		NBTEditorClient.CURSOR_MANAGER.closeRoot();
 	}
 	@Override
@@ -182,48 +151,51 @@ public class ClientHandledScreen extends GenericContainerScreen implements OldEv
 	
 	
 	@Override
-	protected void onMouseClick(Slot slot, int slotId, int button, SlotActionType actionType) {
+	protected final void slotClicked(SlotWidget slot, int slotId, int button, ContainerInput actionType) {
+		slotClicked(slot == null ? null : slot.slot(), slotId, button, actionType);
+	}
+	protected void slotClicked(Slot slot, int slotId, int button, ContainerInput actionType) {
 		if (slot != null) {
 			LockedSlotsInfo lockedSlotsInfo = getLockedSlotsInfo();
 			if (lockedSlotsInfo.isBlocked(slot, button, actionType, false)) {
-				if (lockedSlotsInfo.isCopyLockedItem() && slot.inventory != client.player.getInventory()) {
+				if (lockedSlotsInfo.isCopyLockedItem() && slot.container != minecraft.player.getInventory()) {
 					switch (actionType) {
 						case PICKUP, PICKUP_ALL -> {
-							ItemStack item = slot.getStack();
+							ItemStack item = slot.getItem();
 							if (item.isEmpty())
 								break;
-							if (!handler.getCursorStack().isEmpty() &&
-									!ItemStack.areItemsAndComponentsEqual(item, handler.getCursorStack())) {
-								GetLostItemCommand.loseItem(handler.getCursorStack());
-								handler.setCursorStack(ItemStack.EMPTY);
+							if (!menu.getCarried().isEmpty() &&
+									!ItemStack.isSameItemSameComponents(item, menu.getCarried())) {
+								GetLostItemCommand.loseItem(menu.getCarried());
+								menu.setCarried(ItemStack.EMPTY);
 							}
-							ItemStack cursor = handler.getCursorStack();
+							ItemStack cursor = menu.getCarried();
 							if (!cursor.isEmpty()) {
-								cursor.setCount(Math.min(cursor.getMaxCount(), cursor.getCount() + item.getCount()));
-								handler.setCursorStack(cursor);
+								cursor.setCount(Math.min(cursor.getMaxStackSize(), cursor.getCount() + item.getCount()));
+								menu.setCarried(cursor);
 							} else
-								handler.setCursorStack(item.copy());
+								menu.setCarried(item.copy());
 							serverInv.updateServer();
 						}
 						case CLONE -> {
-							ItemStack item = slot.getStack();
+							ItemStack item = slot.getItem();
 							if (item.isEmpty())
 								break;
-							if (!handler.getCursorStack().isEmpty())
+							if (!menu.getCarried().isEmpty())
 								break;
 							item = item.copy();
-							item.setCount(item.getMaxCount());
-							handler.setCursorStack(item);
+							item.setCount(item.getMaxStackSize());
+							menu.setCarried(item);
 							serverInv.updateServer();
 						}
 						case QUICK_MOVE -> {
-							ItemStack prevItem = slot.getStack().copy();
-							LockableSlot.unlockDuring(() -> handler.onSlotClick(slot.id, button, actionType, MainUtil.client.player));
-							slot.setStackNoCallbacks(prevItem);
+							ItemStack prevItem = slot.getItem().copy();
+							LockableSlot.unlockDuring(() -> menu.clicked(slot.index, button, actionType, MainUtil.client.player));
+							slot.set(prevItem);
 							serverInv.updateServer();
 						}
 						case THROW -> {
-							ItemStack item = slot.getStack();
+							ItemStack item = slot.getItem();
 							if (button == 0) {
 								item = item.copy();
 								item.setCount(1);
@@ -239,23 +211,22 @@ public class ClientHandledScreen extends GenericContainerScreen implements OldEv
 		}
 		
 		if (!(this instanceof CursorHistoryScreen))
-			GetLostItemCommand.addToHistory(handler.getCursorStack());
+			GetLostItemCommand.addToHistory(menu.getCarried());
 		
-		// 1.21.11: Screen.hasControlDown() removed
 		if (!(slot != null && allowEnchantmentCombine() && MVMisc.hasControlDown() && tryCombineEnchantments(slot, actionType)))
-			handler.onSlotClick(slot == null ? slotId : slot.id, button, actionType, MainUtil.client.player);
+			menu.clicked(slot == null ? slotId : slot.index, button, actionType, MainUtil.client.player);
 		
 		if (!(this instanceof CursorHistoryScreen))
-			GetLostItemCommand.addToHistory(handler.getCursorStack());
+			GetLostItemCommand.addToHistory(menu.getCarried());
 		
 		serverInv.updateServer();
 		onChange();
 	}
 	
-	private boolean tryCombineEnchantments(Slot slot, SlotActionType actionType) {
-		if (actionType == SlotActionType.PICKUP && slot != null) {
-			ItemStack cursor = handler.getCursorStack();
-			ItemStack item = slot.getStack();
+	private boolean tryCombineEnchantments(Slot slot, ContainerInput actionType) {
+		if (actionType == ContainerInput.PICKUP && slot != null) {
+			ItemStack cursor = menu.getCarried();
+			ItemStack item = slot.getItem();
 			if (cursor == null || cursor.isEmpty() || item == null || item.isEmpty())
 				return false;
 			if (cursor.getItem() == Items.ENCHANTED_BOOK || item.getItem() == Items.ENCHANTED_BOOK) {
@@ -269,8 +240,8 @@ public class ClientHandledScreen extends GenericContainerScreen implements OldEv
 				enchants.addEnchants(ItemTagReferences.ENCHANTMENTS.get(cursor).getEnchants());
 				ItemTagReferences.ENCHANTMENTS.set(item, enchants);
 				
-				slot.setStackNoCallbacks(item);
-				handler.setCursorStack(ItemStack.EMPTY);
+				slot.set(item);
+				menu.setCarried(ItemStack.EMPTY);
 				return true;
 			}
 		}

@@ -23,10 +23,8 @@ public class HideFlagsScreen extends LocalEditorScreen<LocalItem> {
 		
 		config = new ConfigCategory(TextInst.translatable("nbteditor.hide_flags"));
 		
-		if (HideFlag.TOOLTIP.isInThisVersion()) {
-			config.setConfigurable(HideFlag.TOOLTIP.name(), new ConfigItem<>(HideFlag.TOOLTIP.getText(),
-					new ConfigValueBoolean(HideFlag.TOOLTIP.get(localNBT.getEditableItem()), false, 100, ScreenTexts.ON, ScreenTexts.OFF)));
-		}
+		config.setConfigurable(HideFlag.TOOLTIP.name(), new ConfigItem<>(HideFlag.TOOLTIP.getText(),
+				new ConfigValueBoolean(HideFlag.TOOLTIP.get(localNBT.getEditableItem()), false, 100, ScreenTexts.ON, ScreenTexts.OFF)));
 		
 		ConfigBar globalConfig = new ConfigBar();
 		globalConfig.setConfigurable("show_all", new ConfigButton(100, TextInst.translatable("nbteditor.hide_flags.show_all"), btn -> setAll(false)));
@@ -34,7 +32,7 @@ public class HideFlagsScreen extends LocalEditorScreen<LocalItem> {
 		config.setConfigurable("global", globalConfig);
 		
 		for (HideFlag flag : HideFlag.values()) {
-			if (flag == HideFlag.TOOLTIP || !flag.isInThisVersion())
+			if (flag == HideFlag.TOOLTIP)
 				continue;
 			config.setConfigurable(flag.name(), new ConfigItem<>(flag.getText(),
 					new ConfigValueBoolean(flag.get(localNBT.getEditableItem()), false, 100, ScreenTexts.ON, ScreenTexts.OFF)));
@@ -53,7 +51,7 @@ public class HideFlagsScreen extends LocalEditorScreen<LocalItem> {
 	@SuppressWarnings("unchecked")
 	private void setAll(boolean hidden) {
 		for (HideFlag flag : HideFlag.values()) {
-			if (flag == HideFlag.TOOLTIP || !flag.isInThisVersion())
+			if (flag == HideFlag.TOOLTIP)
 				continue;
 			((ConfigItem<ConfigValueBoolean>) config.getConfigurable(flag.name())).getValue().setValue(hidden);
 		}
@@ -66,7 +64,7 @@ public class HideFlagsScreen extends LocalEditorScreen<LocalItem> {
 	
 	@Override
 	protected void initEditor() {
-		ConfigPanel newPanel = addDrawableChild(new ConfigPanel(16, 64, width - 32, height - 80, config));
+		ConfigPanel newPanel = addRenderableWidget(new ConfigPanel(16, 64, width - 32, height - 80, config));
 		if (panel != null)
 			newPanel.setScroll(panel.getScroll());
 		panel = newPanel;

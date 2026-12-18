@@ -12,4 +12,7 @@ nbteditor_server.launch
 nbteditor_1.17_client.launch
 nbteditor_1.17_server.launch
 
-src/test/
+.idea/
+*.iml
+
+release-summary.md

@@ -3,24 +3,20 @@ package com.luneruniverse.minecraft.mod.nbteditor.screens.widgets;
 import java.awt.Color;
 import java.util.function.Consumer;
 
-import org.lwjgl.glfw.GLFW;
-
-import com.luneruniverse.minecraft.mod.nbteditor.misc.Shaders;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.IdentifierInst;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawable;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVDrawableHelper;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVElement;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVMisc;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.MVSliderWidget;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.TextInst;
 import com.luneruniverse.minecraft.mod.nbteditor.util.MainUtil;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.resources.Identifier;
 
 public class ColorSelectorWidget extends GroupWidget {
 	
@@ -64,24 +60,27 @@ public class ColorSelectorWidget extends GroupWidget {
 	
 	private class ColorArea implements MVDrawable, MVElement {
 		@Override
-		public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-			MainUtil.fillShader(matrices, Shaders.POSITION_HSV, vertex -> MVMisc.setVertexLight(vertex, hueValue), x, y, areaSize, areaSize);
+		public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
+			// For a fixed hue and saturation, decreasing the value is a linear gradient to black
+			for (int i = 0; i < areaSize; i++)
+				MVDrawableHelper.fillGradient(matrices, x + i, y, x + i + 1, y + areaSize,
+						Color.HSBtoRGB(hueValue / 360.0f, (float) i / areaSize, 1), 0xFF000000);
 		}
 		@Override
-		public boolean mouseClicked(Click click, boolean handled) {
-			if (click.buttonInfo().button() != GLFW.GLFW_MOUSE_BUTTON_1 || !isMouseOver(click.x(), click.y()))
+		public boolean mouseClicked(MouseButtonEvent click, boolean handled) {
+			if (click.buttonInfo().button() != InputConstants.MOUSE_BUTTON_LEFT || !isMouseOver(click.x(), click.y()))
 				return false;
 			mouseDragged(click, 0, 0);
 			return true;
 		}
 		@Override
-		public boolean mouseDragged(Click click, double deltaX, double deltaY) {
-			if (click.buttonInfo().button() != GLFW.GLFW_MOUSE_BUTTON_1)
+		public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
+			if (click.buttonInfo().button() != InputConstants.MOUSE_BUTTON_LEFT)
 				return false;
-			double mouseX = MathHelper.clamp(click.x(), x, x + areaSize);
-			double mouseY = MathHelper.clamp(click.y(), y, y + areaSize);
+			double mouseX = Math.clamp(click.x(), (double) x, (double) (x + areaSize));
+			double mouseY = Math.clamp(click.y(), (double) y, (double) (y + areaSize));
 			color = Color.HSBtoRGB(hueValue / 360.0f, (float) (mouseX - x) / areaSize, 1 - (float) (mouseY - y) / areaSize);
-			field.setText("#" + String.format("%08X", color).substring(2, 8)); // Calls onColor
+			field.setValue("#" + String.format("%08X", color).substring(2, 8)); // Calls onColor
 			return true;
 		}
 		@Override
@@ -93,7 +92,7 @@ public class ColorSelectorWidget extends GroupWidget {
 	private final int x;
 	private final int y;
 	private final int areaSize;
-	private final TextFieldWidget field;
+	private final EditBox field;
 	private int color;
 	private int hueValue;
 	
@@ -110,17 +109,17 @@ public class ColorSelectorWidget extends GroupWidget {
 		addWidget(new MVSliderWidget(x, y + areaSize + 4, areaSize, 20, hueValue / 359.0,
 				() -> TextInst.translatable("nbteditor.color_selector.hue", hueValue), value -> hueValue = (int) (value * 359)) {
 			@Override
-			protected boolean renderSlider(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+			protected boolean renderSlider(PoseStack matrices, int mouseX, int mouseY, float delta) {
 				MVDrawableHelper.drawTexture(matrices, HUES, x + 4, y, 0, 0, width - 8, 20, width - 8, 20);
 				return true;
 			}
 			@Override
-			public boolean keyPressed(KeyInput input) {
-				if (input.key() == GLFW.GLFW_KEY_RIGHT) {
+			public boolean keyPressed(KeyEvent input) {
+				if (input.key() == InputConstants.KEY_RIGHT) {
 					setValue(getValue() + 1 / 359.0);
 					return true;
 				}
-				if (input.key() == GLFW.GLFW_KEY_LEFT) {
+				if (input.key() == InputConstants.KEY_LEFT) {
 					setValue(getValue() - 1 / 359.0);
 					return true;
 				}
@@ -128,10 +127,10 @@ public class ColorSelectorWidget extends GroupWidget {
 			}
 		});
 		
-		field = new TextFieldWidget(MainUtil.client.textRenderer, x + areaSize + 4, y + areaSize + 4, areaSize / 2, 20, TextInst.of(""));
+		field = new EditBox(MainUtil.client.font, x + areaSize + 4, y + areaSize + 4, areaSize / 2, 20, TextInst.of(""));
 		field.setMaxLength(7);
-		field.setText("#" + String.format("%08X", color).substring(2, 8));
-		field.setChangedListener(str -> {
+		field.setValue("#" + String.format("%08X", color).substring(2, 8));
+		field.setResponder(str -> {
 			if (!str.matches("#[0-9a-fA-F]{6}"))
 				return;
 			this.color = Integer.parseInt(str.substring(1), 16);
@@ -141,7 +140,7 @@ public class ColorSelectorWidget extends GroupWidget {
 	}
 	
 	@Override
-	public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
+	public void render(PoseStack matrices, int mouseX, int mouseY, float delta) {
 		super.render(matrices, mouseX, mouseY, delta);
 		MVDrawableHelper.fill(matrices, x + areaSize + 4, y, x + areaSize + 4 + areaSize / 2, y + areaSize, color | 0xFF000000);
 	}

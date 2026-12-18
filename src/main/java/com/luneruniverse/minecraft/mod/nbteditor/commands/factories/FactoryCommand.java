@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.luneruniverse.minecraft.mod.nbteditor.commands.ClientCommandGroup;
-import com.luneruniverse.minecraft.mod.nbteditor.multiversion.Version;
 import com.luneruniverse.minecraft.mod.nbteditor.multiversion.commands.FabricClientCommandSource;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.NBTReference;
 import com.luneruniverse.minecraft.mod.nbteditor.nbtreferences.NBTReferenceFilter;
@@ -31,10 +30,7 @@ public class FactoryCommand extends ClientCommandGroup {
 				new UnbindSkullCommand(),
 				new UnbreakableCommand())));
 		
-		Version.newSwitch()
-				.range("1.20.5", null, () -> getChildren().add(new MaxStackSizeCommand()))
-				.range(null, "1.20.4", () -> {})
-				.run();
+		getChildren().add(new MaxStackSizeCommand());
 	}
 	
 	@Override
@@ -57,7 +53,7 @@ public class FactoryCommand extends ClientCommandGroup {
 		super.register(builder, path);
 		builder.executes(context -> {
 			NBTReference.getReference(NBTReferenceFilter.ANY, false,
-					ref -> MainUtil.client.setScreen(new LocalFactoryScreen<>(ref)));
+					ref -> MainUtil.client.gui.setScreen(new LocalFactoryScreen<>(ref)));
 			return Command.SINGLE_SUCCESS;
 		});
 	}
